@@ -1,0 +1,10 @@
+bin/
+obj/
+*.user
+.vs/
+
+# Local reference documents, not committed (radio manual PDFs etc.)
+docs/*
+# ...but design notes ARE part of the repo
+!docs/design/
+!docs/design/**
