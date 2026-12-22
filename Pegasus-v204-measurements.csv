@@ -1,0 +1,18 @@
+Software,Test,Slider position,Saved code,Code evidence,Daiwa range W,Forward W,Reflected,Notes
+Ten-Tec 2.04,Regular Tune in Transmitter Settings,One tick above minimum,22,Associated historical INI only,20,1.5,No visible movement,Approximate forward reading. Exact code during Tune unconfirmed.
+Ten-Tec 2.04,Demo persistence check,One tick above minimum,18,INI after restart and close on 2026-12-22 at 16:14:56,,,,Reached by stepping down from 37. TX disabled. No RF test.
+"Ten-Tec 2.04","Daiwa sweep","1","","No synchronized code","","1.5","","Operator reading. Repositioning may change reading by roughly 1 W. Meter accuracy unknown. Range and reflected power unreported."
+"Ten-Tec 2.04","Daiwa sweep","2","","No synchronized code","","4","","Operator reading. Repositioning may change reading by roughly 1 W. Meter accuracy unknown. Range and reflected power unreported."
+"Ten-Tec 2.04","Daiwa sweep","3","","No synchronized code","","7","","Operator reading. Repositioning may change reading by roughly 1 W. Meter accuracy unknown. Range and reflected power unreported."
+"Ten-Tec 2.04","Daiwa sweep","4","","No synchronized code","","12","","Operator reading. Repositioning may change reading by roughly 1 W. Meter accuracy unknown. Range and reflected power unreported."
+"Ten-Tec 2.04","Daiwa sweep","5","","No synchronized code","","17","","Operator reading. Repositioning may change reading by roughly 1 W. Meter accuracy unknown. Range and reflected power unreported."
+"Ten-Tec 2.04","Daiwa sweep","6","","No synchronized code","","20","","Operator reading. Repositioning may change reading by roughly 1 W. Meter accuracy unknown. Range and reflected power unreported."
+"Ten-Tec 2.04","Daiwa sweep","7","","No synchronized code","","27","","Operator reading. Repositioning may change reading by roughly 1 W. Meter accuracy unknown. Range and reflected power unreported."
+"Ten-Tec 2.04","Daiwa sweep","8","","No synchronized code","","35","","Operator reading. Repositioning may change reading by roughly 1 W. Meter accuracy unknown. Range and reflected power unreported."
+"Ten-Tec 2.04","Daiwa sweep","9","","No synchronized code","","45","","Operator reading. Approximate slider position. Meter accuracy unknown. Range and reflected power unreported."
+"Ten-Tec 2.04","Daiwa sweep","10","","No synchronized code","","52","","Operator reading. Approximate slider position. Meter accuracy unknown. Range and reflected power unreported."
+"Ten-Tec 2.04","Daiwa sweep","11","","No synchronized code","","62","","Operator reading. Approximate slider position. Meter accuracy unknown. Range and reflected power unreported."
+"Ten-Tec 2.04","Daiwa sweep","12","","No synchronized code","","74","","Operator reading. Approximate slider position. Meter accuracy unknown. Range and reflected power unreported."
+"Ten-Tec 2.04","Daiwa sweep","13","","No synchronized code","","86","","Operator reading. Approximate slider position. Meter accuracy unknown. Range and reflected power unreported."
+"Ten-Tec 2.04","Daiwa sweep","14","","No synchronized code","","99","","Operator reading. Approximate slider position. Meter accuracy unknown. Range and reflected power unreported."
+"Ten-Tec 2.04","Daiwa sweep","15","","No synchronized code","","108","","Operator reading. Approximate slider position. Meter accuracy unknown. Range and reflected power unreported."
