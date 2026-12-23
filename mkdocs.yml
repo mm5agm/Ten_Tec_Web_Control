@@ -8,6 +8,7 @@
 # Build:  pip install -r scripts/manual/requirements.txt
 #         python -m mkdocs build --strict      (or: python -m mkdocs serve)
 site_name: Ten-Tec Web Control manual
+site_url: https://mm5agm.co.uk/Ten_Tec_Web_Control/
 site_description: User manual for Ten-Tec Web Control (TTWC)
 repo_url: https://github.com/mm5agm/Ten_Tec_Web_Control
 repo_name: mm5agm/Ten_Tec_Web_Control
