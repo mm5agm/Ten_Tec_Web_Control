@@ -48,6 +48,20 @@ api.MapPost("/settings", (PegasusRadio radio, SettingsPatch p) =>
         StepHz = p.StepHz ?? s.StepHz,
     });
 });
+api.MapGet("/bands", () => Bands.All);
+api.MapPost("/band", (PegasusRadio radio, BandRequest req) =>
+    radio.PickBand(req.Name ?? "") is RxSettings s ? Results.Ok(s) : Results.BadRequest("No such band"));
+
+// Memories: the Pegasus has none, so the app keeps them in its settings file.
+api.MapGet("/memories", (PegasusRadio radio) => radio.Memories);
+api.MapPost("/memories", (PegasusRadio radio, MemoryRequest req) =>
+    radio.SaveMemory(req.Name) is Memory m ? Results.Ok(m) : Results.BadRequest($"The memory list is full ({PegasusRadio.MaxMemories}). Delete one first."));
+api.MapPost("/memories/{id:int}/recall", (PegasusRadio radio, int id) =>
+    radio.RecallMemory(id) is RxSettings s ? Results.Ok(s) : Results.NotFound("No such memory"));
+api.MapPut("/memories/{id:int}", (PegasusRadio radio, int id, MemoryRequest req) =>
+    radio.RenameMemory(id, req.Name) ? Results.Ok() : Results.NotFound("No such memory"));
+api.MapDelete("/memories/{id:int}", (PegasusRadio radio, int id) =>
+    radio.DeleteMemory(id) ? Results.Ok() : Results.NotFound("No such memory"));
 api.MapPost("/tune", (PegasusRadio radio, TuneRequest req) => { radio.Tune(Math.Clamp(req.Steps, -1000, 1000)); return radio.Settings; });
 
 // Simulator only, for testing without a radio.
@@ -73,5 +87,7 @@ app.Run();
 
 record ConnectRequest(string Port);
 record TuneRequest(int Steps);
+record BandRequest(string? Name);
+record MemoryRequest(string? Name);
 record SettingsPatch(int? FrequencyHz, string? Mode, int? FilterHz, int? Volume, int? RfGain, int? Agc,
     bool? NoiseReduction, bool? AutoNotch, int? NoiseBlanker, bool? Attenuator, int? Squelch, int? StepHz);

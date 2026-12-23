@@ -16,7 +16,8 @@ These work the same in every view. Where a view shows a control differently, [Th
 ## Frequency
 
 - **Type it.** Click the frequency, type, press **Enter** (**Esc** cancels). `14.074`, `14.074.000` and `14,074` are read as MHz; `14074` as kHz; `14074000` as Hz.
-- **Mouse wheel** over the display: one step per notch.
+- **Mouse wheel over a digit** of the frequency changes that digit: over the kHz digit it tunes 1 kHz a notch, over the 100 Hz digit 100 Hz a notch, and so on.
+- **Mouse wheel** elsewhere on the display: one step per notch.
 - **‹ ›** buttons, the tuning knob or the keypad: see [The three views](views.md).
 - The Pegasus covers 100 kHz to 30 MHz.
 
@@ -34,7 +35,21 @@ Any of the Pegasus's 34 receive filters: 300, 330, 375, 450, 525, 600, 675, 750,
 
 ## Band
 
-160, 80, 60, 40, 30, 20, 17, 15, 12 and 10 m. A band button goes to a fixed frequency and mode on that band (for example 40 m: 7.100 MHz LSB). The button for the band you are in is lit.
+160, 80, 60, 40, 30, 20, 17, 15, 12 and 10 m. A band button takes you back to where you last were on that band: frequency, mode and filter. The first time, it goes to a set frequency (for example 40 m: 7.100 MHz LSB). The button for the band you are in is lit. TTWC remembers these between runs.
+
+## S-meter
+
+Every view has an S-meter dial: S1 to S9, then +20, +40 and +60 dB in red. The small red mark holds the strongest signal for a second or two. Front panel and Mixed draw it in the display colour. The bar or segments under the frequency show the same reading.
+
+## Memories
+
+The Pegasus has no memories of its own, so TTWC keeps them, up to 100.
+
+- **+ Save current** saves the frequency, mode and filter. Give it a name, or leave the name blank to use the frequency.
+- Click a memory to go to it. The memory you are on is outlined.
+- **✎** renames it; **×** deletes it.
+
+Memories are kept on the PC running TTWC, so every browser and tablet sees the same list.
 
 ## Levels
 

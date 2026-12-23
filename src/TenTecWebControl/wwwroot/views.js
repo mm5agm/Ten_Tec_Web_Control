@@ -5,6 +5,7 @@
 //   data-toggle="noiseReduction|autoNotch|attenuator"        on/off
 //   data-tune="-1|1"        tune by steps      data-wheel     mouse wheel tunes
 //   data-knob / data-slider = a setting name   data-show      text filled in
+//   data-dial      the S-meter dial              data-mem-*     the memory list
 'use strict';
 
 const MODES = ['LSB', 'USB', 'CW', 'AM', 'FM'];
@@ -16,11 +17,8 @@ const QUICK_FILTERS = { LSB: [1800, 2100, 2400, 2700], USB: [1800, 2100, 2400, 2
   AM: [4200, 5100, 6000, 8000], FM: [6000, 8000] };
 const STEPS = [10, 50, 100, 500, 1000, 2500, 5000, 10000];
 // Band buttons: name, start frequency, mode, band edges (for lighting the button).
-const BANDS = [['160', 1840000, 'LSB', 1800000, 2000000], ['80', 3700000, 'LSB', 3500000, 4000000],
-  ['60', 5357000, 'USB', 5250000, 5450000], ['40', 7100000, 'LSB', 7000000, 7300000],
-  ['30', 10120000, 'CW', 10100000, 10150000], ['20', 14200000, 'USB', 14000000, 14350000],
-  ['17', 18110000, 'USB', 18068000, 18168000], ['15', 21200000, 'USB', 21000000, 21450000],
-  ['12', 24940000, 'USB', 24890000, 24990000], ['10', 28500000, 'USB', 28000000, 29700000]];
+// Filled from the app (/api/bands, Bands.cs) before a view is drawn.
+let BANDS = [];
 const AGCS = [[1, 'Slow'], [2, 'Med'], [3, 'Fast']];
 // Display colours for the LCD (Front panel and Mixed).
 const COLOURS = {
@@ -58,6 +56,55 @@ function lcdHtml() {
       <div class="segs" data-segs></div>
       <div class="scale"><span>S 1</span><span>3</span><span>5</span><span>7</span><span>9</span><span>+20</span><span>+40</span><span>+60 dB</span></div>
     </div>
+  </div>`;
+}
+
+// The S-meter dial. S0-S9 take the left 60 % of the arc, S9 to +60 dB the rest (6 dB per S unit above S9).
+const DIAL = { cx: 110, cy: 118, r: 92, sweep: 100 };
+function dialFraction(s) {
+  if (s == null || !isFinite(s)) return 0;
+  return s <= 9 ? Math.max(0, s) / 9 * 0.6 : 0.6 + Math.min(10, s - 9) / 10 * 0.4;
+}
+const dialAngle = f => -DIAL.sweep / 2 + f * DIAL.sweep;
+function dialPoint(f, r) {
+  const a = dialAngle(f) * Math.PI / 180;
+  return [DIAL.cx + r * Math.sin(a), DIAL.cy - r * Math.cos(a)];
+}
+function dialHtml() {
+  const { cx, cy, r } = DIAL;
+  const arc = (f0, f1, cls) => {
+    const [x0, y0] = dialPoint(f0, r), [x1, y1] = dialPoint(f1, r);
+    return `<path class="${cls}" d="M${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}"/>`;
+  };
+  const marks = [[1, '1'], [3, '3'], [5, '5'], [7, '7'], [9, '9'], [9 + 20 / 6, '+20'], [9 + 40 / 6, '+40'], [19, '+60']];
+  const ticks = marks.map(([s, label]) => {
+    const f = dialFraction(s), [x0, y0] = dialPoint(f, r - 2), [x1, y1] = dialPoint(f, r + 8), [tx, ty] = dialPoint(f, r + 20);
+    const hot = s > 9 ? ' hot' : '';
+    return `<line class="tick${hot}" x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}"/>` +
+      `<text class="tick-label${hot}" x="${tx.toFixed(1)}" y="${ty.toFixed(1)}">${label}</text>`;
+  }).join('');
+  return `
+  <div class="dial" title="S-meter. The small mark shows the peak of the last second or two.">
+    <svg viewBox="0 0 220 132" role="img" aria-label="S-meter">
+      ${arc(0, 0.6, 'scale-arc')}${arc(0.6, 1, 'scale-arc hot')}${ticks}
+      <text class="dial-s" x="14" y="124">S</text>
+      <g data-peak style="transform-origin:${cx}px ${cy}px"><path class="peak" d="M${cx - 4} ${cy - r - 4} L${cx + 4} ${cy - r - 4} L${cx} ${cy - r + 6}Z"/></g>
+      <g data-needle class="needle-turn" style="transform-origin:${cx}px ${cy}px"><line class="needle" x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - r + 4}"/></g>
+      <circle class="hub" cx="${cx}" cy="${cy}" r="7"/>
+    </svg>
+    <span class="dial-read" data-show="sLabel"></span>
+  </div>`;
+}
+
+// The memory list. The app keeps the memories (the Pegasus has none); app.js fills the list.
+function memoriesHtml() {
+  return `
+  <div class="mem">
+    <div class="mem-top">
+      <span class="cap">MEMORIES</span>
+      <button class="chip mem-save" data-mem-save title="Save the frequency, mode and filter as a new memory">+ Save current</button>
+    </div>
+    <ol class="mem-list" data-mem-list></ol>
   </div>`;
 }
 
@@ -118,11 +165,14 @@ function panelView() {
     </div>
 
     <div class="pa-right">
+      ${dialHtml()}
       <span class="pa-cap">KEYPAD</span>
       <div class="lcd-small" data-show="entry"></div>
       <div class="keys">${keys.map(k => `<button class="key${k.length > 1 ? ' fn' : ''}${k === 'ENT' ? ' ent' : ''}" data-key="${k}">${k}</button>`).join('')}</div>
       <span class="pa-help">Type MHz, then ENT. F1 changes the step, F2 the mode. The same keys as the 302 keypad.</span>
     </div>
+
+    <div class="pa-mem">${memoriesHtml()}</div>
   </div>`;
 }
 
@@ -175,6 +225,7 @@ function cardsView(withLcd) {
       </div>
     </div>
     <aside class="cards-side">
+      <section class="card">${dialHtml()}</section>
       <section class="card">
         <span class="cap">AUDIO AND GAIN</span>
         ${slider('volume', 'Volume', 100)}
@@ -192,6 +243,7 @@ function cardsView(withLcd) {
           ${chip('data-toggle', 'attenuator', 'ATT')}
         </div>
       </section>
+      <section class="card">${memoriesHtml()}</section>
     </aside>
   </div>`;
 }

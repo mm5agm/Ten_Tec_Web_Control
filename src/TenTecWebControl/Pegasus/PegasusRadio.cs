@@ -29,13 +29,19 @@ public sealed class PegasusRadio : IDisposable
     CancellationTokenSource? _cts;
     Task? _loop;
     IPegasusLink? _link;
+    readonly Dictionary<string, Spot> _bandStack;
+    List<Memory> _memories;
+    public const int MaxMemories = 100;
 
     public PegasusRadio(SettingsStore store, ILogger<PegasusRadio> log)
     {
         _store = store;
         _log = log;
-        _settings = store.Load().Rx.Normalised();
-        _port = store.Load().Port;
+        var saved = store.Load();
+        _settings = saved.Rx.Normalised();
+        _port = saved.Port;
+        _bandStack = new(saved.BandStack ?? []);
+        _memories = (saved.Memories ?? []).Take(MaxMemories).ToList();
     }
 
     public object Snapshot()
@@ -53,6 +59,7 @@ public sealed class PegasusRadio : IDisposable
                 sLabel = _meter is int m2 ? PegasusProtocol.SLabel(m2) : "—",
                 keypadEntry = _keypadEntry,
                 settings = _settings,
+                memories = _memories.ToArray(),
                 messages = _messages.ToArray(),
             };
         }
@@ -68,9 +75,83 @@ public sealed class PegasusRadio : IDisposable
         {
             next = change(_settings).Normalised();
             _settings = next;
+            // Band stack: remember where we were on each band.
+            if (Bands.Find(next.FrequencyHz) is Band band)
+                _bandStack[band.Name] = new Spot(next.FrequencyHz, next.Mode, next.FilterHz);
         }
-        _store.SaveSoon(new AppSettings { Port = _port, Rx = next });
+        Save();
         return next;
+    }
+
+    void Save()
+    {
+        lock (_gate)
+            _store.SaveSoon(new AppSettings { Port = _port, Rx = _settings, BandStack = new(_bandStack), Memories = [.. _memories] });
+    }
+
+    RxSettings GoTo(Spot spot) => Update(s => s with { FrequencyHz = spot.FrequencyHz, Mode = spot.Mode, FilterHz = spot.FilterHz });
+
+    /// <summary>Band button: back to the last spot used on that band, or the band's start.</summary>
+    public RxSettings? PickBand(string name)
+    {
+        if (Bands.Named(name) is not Band band) return null;
+        Spot spot;
+        lock (_gate) spot = Bands.Recall(band, _bandStack);
+        return GoTo(spot);
+    }
+
+    public IReadOnlyList<Memory> Memories { get { lock (_gate) return [.. _memories]; } }
+
+    /// <summary>Save the current frequency, mode and filter as a new memory. Null when the list is full.</summary>
+    public Memory? SaveMemory(string? name)
+    {
+        Memory m;
+        lock (_gate)
+        {
+            if (_memories.Count >= MaxMemories) return null;
+            var s = _settings;
+            int id = _memories.Count == 0 ? 1 : _memories.Max(x => x.Id) + 1;
+            m = new Memory(id, CleanName(name, s), s.FrequencyHz, s.Mode, s.FilterHz);
+            _memories.Add(m);
+        }
+        Save();
+        return m;
+    }
+
+    public bool RenameMemory(int id, string? name)
+    {
+        lock (_gate)
+        {
+            int i = _memories.FindIndex(x => x.Id == id);
+            if (i < 0) return false;
+            var m = _memories[i];
+            _memories[i] = m with { Name = CleanName(name, new RxSettings { FrequencyHz = m.FrequencyHz, Mode = m.Mode }) };
+        }
+        Save();
+        return true;
+    }
+
+    public bool DeleteMemory(int id)
+    {
+        lock (_gate)
+            if (_memories.RemoveAll(x => x.Id == id) == 0) return false;
+        Save();
+        return true;
+    }
+
+    public RxSettings? RecallMemory(int id)
+    {
+        Memory? m;
+        lock (_gate) m = _memories.Find(x => x.Id == id);
+        return m is null ? null : GoTo(new Spot(m.FrequencyHz, m.Mode, m.FilterHz));
+    }
+
+    /// <summary>Trimmed, at most 24 characters; a blank name becomes e.g. "14.074 USB".</summary>
+    public static string CleanName(string? name, RxSettings s)
+    {
+        string n = new string((name ?? "").Where(c => !char.IsControl(c)).ToArray()).Trim();
+        if (n.Length == 0) n = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{s.FrequencyHz / 1e6:0.000###} {s.Mode}");
+        return n.Length > 24 ? n[..24].TrimEnd() : n;
     }
 
     public void Tune(int steps) => Update(s => s with { FrequencyHz = s.FrequencyHz + steps * s.StepHz });
@@ -93,7 +174,7 @@ public sealed class PegasusRadio : IDisposable
             var token = _cts.Token;
             _loop = Task.Run(() => Run(port, token));
         }
-        _store.SaveSoon(new AppSettings { Port = port, Rx = Settings });
+        Save();
     }
 
     public void Disconnect()
@@ -358,6 +439,8 @@ public sealed record AppSettings
 {
     public string Port { get; init; } = "";
     public RxSettings Rx { get; init; } = new();
+    public Dictionary<string, Spot>? BandStack { get; init; }
+    public List<Memory>? Memories { get; init; }
 }
 
 /// <summary>Settings file in the user's local app data folder. Writes are delayed a second so a spinning knob doesn't hammer the disk.</summary>
