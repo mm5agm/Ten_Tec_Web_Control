@@ -46,6 +46,18 @@ jobs:
       - name: Run unit tests
         run: dotnet test tests/TenTecWebControl.Tests/TenTecWebControl.Tests.csproj --configuration Release
 
+      # The manual goes into wwwroot/docs so it ships inside the app and works offline.
+      # --strict fails the build on a broken link or a missing page.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the manual
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check -q -r scripts/manual/requirements.txt
+          python -m mkdocs build --strict
+          if (!(Test-Path src/TenTecWebControl/wwwroot/docs/index.html)) { Write-Error "No manual built"; exit 1 }
+
       - name: Publish 64-bit self-contained app
         shell: pwsh
         run: |

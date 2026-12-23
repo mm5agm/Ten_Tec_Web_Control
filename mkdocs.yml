@@ -1,0 +1,91 @@
+# The Ten-Tec Web Control user manual, built with MkDocs Material, laid out
+# like the YWC and IWC manuals.
+#
+# Source: manual/ (one page per topic, pictures in manual/pictures).
+# The build goes to src/TenTecWebControl/wwwroot/docs, so it ships inside the
+# app and works with no internet: the app serves it at /docs/.
+#
+# Build:  pip install -r scripts/manual/requirements.txt
+#         python -m mkdocs build --strict      (or: python -m mkdocs serve)
+site_name: Ten-Tec Web Control manual
+site_description: User manual for Ten-Tec Web Control (TTWC)
+repo_url: https://github.com/mm5agm/Ten_Tec_Web_Control
+repo_name: mm5agm/Ten_Tec_Web_Control
+edit_uri: edit/main/manual/
+copyright: Colin Campbell MM5AGM
+
+docs_dir: manual
+site_dir: src/TenTecWebControl/wwwroot/docs
+# page.html, not page/: works from the app and from a folder opened off the disk.
+use_directory_urls: false
+
+theme:
+  name: material
+  language: en
+  # No Google Fonts: the manual must look the same with no internet.
+  font: false
+  icon:
+    logo: material/radio-handheld
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: deep orange
+      toggle:
+        icon: material/weather-night
+        name: Dark
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: deep orange
+      toggle:
+        icon: material/weather-sunny
+        name: Light
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.indexes
+    - navigation.tracking
+    - search.highlight
+    - search.suggest
+    - toc.follow
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - def_list
+  - sane_lists
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - getting-started/introduction.md
+      - getting-started/install.md
+      - getting-started/quick-start.md
+  - How-to:
+      - how-to/index.md
+      - how-to/choose-a-view.md
+      - how-to/try-without-a-radio.md
+      - how-to/tablet-or-phone.md
+      - how-to/troubleshooting.md
+  - Reference:
+      - reference/index.md
+      - reference/views.md
+      - reference/controls.md
+      - reference/pegasus.md
+  - Explanation:
+      - explanation/index.md
+      - explanation/how-ttwc-works.md
+  - Website: https://mm5agm.co.uk/
