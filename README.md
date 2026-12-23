@@ -10,12 +10,10 @@ The app will not send any transmit command (see `IsAllowed` in
 
 ## Running it (stage 1 test)
 
-Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download). The page is served from
-the published folder, so publish it and run the exe (`dotnet run` gives a blank 404 page):
+Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
 ```
-dotnet publish src/TenTecWebControl -c Release -o publish
-publish\Ten_Tec_Web_Control.exe
+dotnet run --project src/TenTecWebControl
 ```
 
 Then open http://localhost:5080, choose the Pegasus's COM port and press Connect.
@@ -35,8 +33,9 @@ The plan so far is in [docs/design/tentec-jupiter-feasibility.md](docs/design/te
 
 ## Manual
 
-The user manual is in [manual/](manual/), built with MkDocs Material. The release build
-puts it in the app, where the **Manual** link opens it. To build it yourself:
+The user manual is online at https://mm5agm.co.uk/Ten_Tec_Web_Control/. Its source is in
+[manual/](manual/), built with MkDocs Material. Each release also puts it in the app, where
+the **Manual** link opens it, and republishes the online copy. To build it yourself:
 
 ```
 pip install -r scripts/manual/requirements.txt

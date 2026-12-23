@@ -16,6 +16,9 @@
   </ItemGroup>
 
   <ItemGroup>
-      </ItemGroup>
+    <!-- Copy the page to the build folder too, so `dotnet run` serves it
+         (the content root is the exe's folder, see Program.cs). -->
+    <Content Update="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 
 </Project>
