@@ -1,0 +1,77 @@
+using System.IO.Ports;
+using TenTecWebControl.Pegasus;
+
+// Ten-Tec Web Control, stage 1: receive only, Pegasus (Model 550).
+// Content root is the app's own folder, so the page is found however the app is started.
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
+builder.WebHost.UseUrls(Environment.GetEnvironmentVariable("TTWC_URLS") ?? "http://0.0.0.0:5080");
+builder.Services.AddSingleton<SettingsStore>(_ => new SettingsStore(Environment.GetEnvironmentVariable("TTWC_SETTINGS_DIR")));
+builder.Services.AddSingleton<PegasusRadio>();
+
+var app = builder.Build();
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
+var api = app.MapGroup("/api");
+
+var version = typeof(PegasusRadio).Assembly
+    .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+    .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "";
+api.MapGet("/version", () => version);
+api.MapGet("/ports", () => SerialPort.GetPortNames().Order().Append(PegasusRadio.SimulatorPort));
+api.MapGet("/state", (PegasusRadio radio) => radio.Snapshot());
+
+api.MapPost("/connect", (PegasusRadio radio, ConnectRequest req) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Port)) return Results.BadRequest("Choose a port");
+    radio.Connect(req.Port.Trim());
+    return Results.Ok();
+});
+api.MapPost("/disconnect", (PegasusRadio radio) => { radio.Disconnect(); return Results.Ok(); });
+
+// Partial settings: only the fields sent are changed.
+api.MapPost("/settings", (PegasusRadio radio, SettingsPatch p) =>
+{
+    if (p.Mode is not null) radio.SetMode(p.Mode);
+    return radio.Update(s => s with
+    {
+        FrequencyHz = p.FrequencyHz ?? s.FrequencyHz,
+        FilterHz = p.FilterHz ?? s.FilterHz,
+        Volume = p.Volume ?? s.Volume,
+        RfGain = p.RfGain ?? s.RfGain,
+        Agc = p.Agc ?? s.Agc,
+        NoiseReduction = p.NoiseReduction ?? s.NoiseReduction,
+        AutoNotch = p.AutoNotch ?? s.AutoNotch,
+        NoiseBlanker = p.NoiseBlanker ?? s.NoiseBlanker,
+        Attenuator = p.Attenuator ?? s.Attenuator,
+        Squelch = p.Squelch ?? s.Squelch,
+        StepHz = p.StepHz ?? s.StepHz,
+    });
+});
+api.MapPost("/tune", (PegasusRadio radio, TuneRequest req) => { radio.Tune(Math.Clamp(req.Steps, -1000, 1000)); return radio.Settings; });
+
+// Simulator only, for testing without a radio.
+api.MapPost("/sim/powercycle", (PegasusRadio radio) => radio.SimulatePowerCycle() ? Results.Ok() : Results.BadRequest("Not using the simulator"));
+api.MapPost("/sim/knob", (PegasusRadio radio, TuneRequest req) => radio.SimulateKnob((short)Math.Clamp(req.Steps, -100, 100)) ? Results.Ok() : Results.BadRequest("Not using the simulator"));
+
+app.Lifetime.ApplicationStopping.Register(() => app.Services.GetRequiredService<PegasusRadio>().Dispose());
+
+var startPort = app.Services.GetRequiredService<SettingsStore>().Load().Port;
+if (Environment.GetEnvironmentVariable("TTWC_AUTOCONNECT") == "1" && startPort.Length > 0)
+    app.Services.GetRequiredService<PegasusRadio>().Connect(startPort);
+
+// Open the page in the browser on start. TTWC_NO_BROWSER=1 for test runs.
+if (Environment.GetEnvironmentVariable("TTWC_NO_BROWSER") != "1" && OperatingSystem.IsWindows())
+    app.Lifetime.ApplicationStarted.Register(() =>
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("http://localhost:5080") { UseShellExecute = true }); }
+        catch (Exception) { }
+    });
+
+Console.WriteLine($"Ten-Tec Web Control {version}: open http://localhost:5080 in your browser. Close this window to stop it.");
+app.Run();
+
+record ConnectRequest(string Port);
+record TuneRequest(int Steps);
+record SettingsPatch(int? FrequencyHz, string? Mode, int? FilterHz, int? Volume, int? RfGain, int? Agc,
+    bool? NoiseReduction, bool? AutoNotch, int? NoiseBlanker, bool? Attenuator, int? Squelch, int? StepHz);

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>TenTecWebControl</RootNamespace>
+    <AssemblyName>Ten_Tec_Web_Control</AssemblyName>
+    <!-- The release workflow sets Version from the tag, e.g. v0.1.0-pre1 gives 0.1.0-pre1. -->
+    <Version>0.1.0-dev</Version>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.IO.Ports" Version="10.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+      </ItemGroup>
+
+</Project>

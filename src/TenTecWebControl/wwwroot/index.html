@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ten-Tec Web Control</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="bar">
+  <span class="brand">Ten-Tec Web Control <small>Pegasus 550 · receive only · <span id="version"></span></small></span>
+  <span class="link">
+    <select id="port" title="Serial port"></select>
+    <button id="connect">Connect</button>
+    <button id="disconnect">Disconnect</button>
+    <span id="stage" class="stage">Not connected</span>
+  </span>
+</header>
+
+<main class="panel">
+  <section class="display">
+    <div class="freq-row">
+      <input id="freq" class="freq" inputmode="decimal" spellcheck="false" title="Type a frequency in MHz or kHz, then Enter. Scroll the mouse wheel over it to tune.">
+      <span class="unit">MHz</span>
+      <span id="modeShow" class="mode-show">USB</span>
+    </div>
+    <div class="meter" title="S-meter">
+      <div class="meter-bar"><div id="meterFill" class="meter-fill"></div></div>
+      <div class="meter-scale"><span>1</span><span>3</span><span>5</span><span>7</span><span>9</span><span>+20</span><span>+40</span><span>+60</span></div>
+      <span id="sLabel" class="s-label">—</span>
+    </div>
+  </section>
+
+  <section class="tune">
+    <button data-steps="-10" title="10 steps down">«</button>
+    <button data-steps="-1" title="One step down">‹</button>
+    <label>Step <select id="step">
+      <option value="10">10 Hz</option><option value="50">50 Hz</option><option value="100">100 Hz</option>
+      <option value="500">500 Hz</option><option value="1000">1 kHz</option><option value="2500">2.5 kHz</option>
+      <option value="5000">5 kHz</option><option value="10000">10 kHz</option>
+    </select></label>
+    <button data-steps="1" title="One step up">›</button>
+    <button data-steps="10" title="10 steps up">»</button>
+  </section>
+
+  <section class="row">
+    <div class="group">
+      <span class="caption">Mode</span>
+      <div id="modes" class="seg"></div>
+    </div>
+    <div class="group">
+      <span class="caption">Filter</span>
+      <select id="filter"></select>
+    </div>
+    <div class="group">
+      <span class="caption">Band</span>
+      <div id="bands" class="seg small"></div>
+    </div>
+  </section>
+
+  <section class="row">
+    <label class="slider">Volume <input id="volume" type="range" min="0" max="100"><output></output></label>
+    <label class="slider">RF gain <input id="rfGain" type="range" min="0" max="100"><output></output></label>
+    <label class="slider">Squelch <input id="squelch" type="range" min="0" max="19"><output></output></label>
+  </section>
+
+  <section class="row">
+    <div class="group">
+      <span class="caption">AGC</span>
+      <div class="seg" id="agc">
+        <button data-agc="1">Slow</button><button data-agc="2">Med</button><button data-agc="3">Fast</button>
+      </div>
+    </div>
+    <div class="group">
+      <span class="caption">Noise</span>
+      <div class="seg">
+        <button id="nr" class="toggle">NR</button>
+        <button id="an" class="toggle">Notch</button>
+        <button id="att" class="toggle">ATT</button>
+      </div>
+    </div>
+    <label class="slider short">Blanker <input id="nb" type="range" min="0" max="7"><output></output></label>
+  </section>
+
+  <section class="footer">
+    <span id="keypad" class="keypad" title="302 keypad entry"></span>
+    <details>
+      <summary>Messages</summary>
+      <ul id="messages"></ul>
+    </details>
+  </section>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

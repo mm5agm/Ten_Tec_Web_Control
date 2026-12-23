@@ -1,0 +1,71 @@
+name: Build and Release Installer
+
+# Cut down from Icom Web Control's release.yml. Windows installer only for now;
+# macOS DMGs and Docker can follow once the app is past stage 1.
+on:
+  release:
+    types: [created]
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run unit tests
+        run: dotnet test tests/TenTecWebControl.Tests/TenTecWebControl.Tests.csproj --configuration Release
+
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Work out the version
+        id: ver
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.release.tag_name }}"
+          $v = if ($tag) { $tag.TrimStart('v') } else { "0.1.0-dev" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "Version: $v"
+
+      - name: Run unit tests
+        run: dotnet test tests/TenTecWebControl.Tests/TenTecWebControl.Tests.csproj --configuration Release
+
+      - name: Publish 64-bit self-contained app
+        shell: pwsh
+        run: |
+          dotnet publish src/TenTecWebControl/TenTecWebControl.csproj `
+            --configuration Release --runtime win-x64 --self-contained true `
+            --output publish "-p:Version=${{ steps.ver.outputs.version }}"
+
+      - name: Build NSIS installer
+        shell: pwsh
+        run: |
+          choco install nsis --yes --no-progress
+          $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          & $makensis "/DVERSION=${{ steps.ver.outputs.version }}" installer.nsi
+          if ($LASTEXITCODE -ne 0) { Write-Error "NSIS failed (exit $LASTEXITCODE)"; exit 1 }
+          if (!(Test-Path Ten_Tec_Web_Control_Setup.exe)) { Write-Error "No installer produced"; exit 1 }
+          Write-Host "OK: $('{0:N0}' -f (Get-Item Ten_Tec_Web_Control_Setup.exe).Length) bytes"
+
+      - name: Upload installer to the release
+        if: github.event_name == 'release'
+        shell: pwsh
+        run: gh release upload "${{ github.event.release.tag_name }}" Ten_Tec_Web_Control_Setup.exe --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
