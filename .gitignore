@@ -8,3 +8,6 @@ docs/*
 # ...but design notes ARE part of the repo
 !docs/design/
 !docs/design/**
+
+publish/
+Ten_Tec_Web_Control_Setup.exe
