@@ -17,8 +17,8 @@ const busyUntil = {};               // setting -> time; don't overwrite a contro
 const touch = k => { busyUntil[k] = Date.now() + 1500; };
 const busy = k => (busyUntil[k] || 0) > Date.now();
 
-async function post(url, body) {
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
+async function post(url, body, method = 'POST') {
+  const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
   if (!r.ok) { alert(await r.text()); return null; }
   return r;
 }
@@ -40,6 +40,37 @@ function tune(steps) {
     const r = await post('/api/tune', { steps: n });
     if (r && state) { state.settings = await r.json(); render(); }
   }, 60);
+}
+
+// Mouse wheel over one digit of the frequency changes that digit (like YWC).
+// The new frequency shows at once and is sent at most every 80 ms while the wheel turns.
+let freqTimer = null;
+function tuneHz(delta) {
+  const s = state.settings;
+  s.frequencyHz = Math.max(100000, Math.min(30000000, s.frequencyHz + delta));
+  touch('frequencyHz');
+  render();
+  if (freqTimer) return;
+  freqTimer = setTimeout(() => { freqTimer = null; post('/api/settings', { frequencyHz: state.settings.frequencyHz }); }, 80);
+}
+
+// Which digit of the frequency box is under the mouse, as its value in Hz (1, 10 ... 10 000 000), or null.
+let measure = null;
+function digitPlace(input, clientX) {
+  const st = getComputedStyle(input);
+  measure ??= document.createElement('canvas').getContext('2d');
+  measure.font = `${st.fontStyle} ${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
+  const spacing = parseFloat(st.letterSpacing) || 0;
+  const text = input.value;
+  let x = clientX - input.getBoundingClientRect().left - parseFloat(st.borderLeftWidth) - parseFloat(st.paddingLeft) + input.scrollLeft;
+  for (let i = 0; i < text.length; i++) {
+    x -= measure.measureText(text[i]).width + spacing;
+    if (x < 0) {
+      if (!/\d/.test(text[i])) return null;
+      return 10 ** (text.slice(i + 1).replace(/\D/g, '').length);
+    }
+  }
+  return null;
 }
 
 function formatMHz(hz) {
@@ -79,9 +110,51 @@ const nextIn = (list, value, dir) => {
   return list[Math.max(0, Math.min(list.length - 1, (i < 0 ? 0 : i) + dir))];
 };
 
-function pickBand(name) {
-  const b = BANDS.find(x => x[0] === name);
-  if (b) set({ mode: b[2] }).then(() => set({ frequencyHz: b[1] }));
+// Band buttons go back to where you last were on that band (the app's band stack).
+async function pickBand(name) {
+  const r = await post('/api/band', { name });
+  if (r && state) { state.settings = await r.json(); render(); }
+}
+
+// ---- Memories ----
+async function recallMemory(id) {
+  const r = await post(`/api/memories/${id}/recall`);
+  if (r && state) { state.settings = await r.json(); render(); }
+}
+async function saveMemory() {
+  const name = prompt('Name for this memory (leave it blank to use the frequency):', '');
+  if (name === null) return;
+  const r = await post('/api/memories', { name });
+  if (r) state.memories = [...state.memories, await r.json()], render();
+}
+async function renameMemory(id) {
+  const m = state.memories.find(x => x.id === id);
+  const name = m && prompt('New name:', m.name);
+  if (name == null) return;
+  if (await post(`/api/memories/${id}`, { name }, 'PUT')) refreshMemories();
+}
+async function deleteMemory(id) {
+  const m = state.memories.find(x => x.id === id);
+  if (!m || !confirm(`Delete memory "${m.name}"?`)) return;
+  if (await post(`/api/memories/${id}`, null, 'DELETE')) refreshMemories();
+}
+async function refreshMemories() {
+  state.memories = await (await fetch('/api/memories')).json();
+  render();
+}
+
+function memoriesListHtml(s) {
+  if (!state.memories.length) return '<li class="mem-empty dim">None yet. Tune to a station, then Save current.</li>';
+  return state.memories.map(m => {
+    const here = m.frequencyHz === s.frequencyHz && m.mode === s.mode;
+    const what = `${formatMHz(m.frequencyHz)} ${m.mode} ${filterText(m.filterHz)}`;
+    return `<li class="${here ? 'active' : ''}">
+      <button class="mem-go" data-mem-recall="${m.id}" title="Go to ${esc(m.name)}: ${what}">
+        <span class="mem-name">${esc(m.name)}</span><span class="mem-what">${what}</span></button>
+      <button class="mem-btn" data-mem-rename="${m.id}" aria-label="Rename ${esc(m.name)}" title="Rename">✎</button>
+      <button class="mem-btn" data-mem-delete="${m.id}" aria-label="Delete ${esc(m.name)}" title="Delete">×</button>
+    </li>`;
+  }).join('');
 }
 
 // The on-screen keypad works like the radio's own 302 keypad (PegasusRadio.Keypad):
@@ -118,6 +191,10 @@ view.addEventListener('click', e => {
   else if (d.stepMove) set({ stepHz: nextIn(STEPS, s.stepHz, +d.stepMove) });
   else if (d.filterMove) set({ filterHz: nextIn(FILTERS, s.filterHz, -d.filterMove) });   // FILTERS is widest first
   else if (d.key) pressKey(d.key);
+  else if ('memSave' in d) saveMemory();
+  else if (d.memRecall) recallMemory(+d.memRecall);
+  else if (d.memRename) renameMemory(+d.memRename);
+  else if (d.memDelete) deleteMemory(+d.memDelete);
   else if (d.knob) {
     const r = b.getBoundingClientRect(), L = LEVELS[d.knob];
     setLevel(d.knob, s[d.knob] + (e.clientX < r.left + r.width / 2 ? -1 : 1) * Math.ceil(L.max / 10));
@@ -132,6 +209,10 @@ view.addEventListener('wheel', e => {
     e.preventDefault();
     const k = knob.dataset.knob;
     setLevel(k, state.settings[k] + up * Math.ceil(LEVELS[k].max / 20));
+  } else if ('freq' in e.target.dataset && document.activeElement !== e.target
+    && digitPlace(e.target, e.clientX) !== null) {
+    e.preventDefault();
+    tuneHz(up * digitPlace(e.target, e.clientX));
   } else if (e.target.closest('[data-wheel], [data-mainknob]')) {
     e.preventDefault();
     if (e.target.closest('[data-mainknob]')) knobTurns += up;
@@ -248,7 +329,16 @@ function meterFraction(s) {
   return Math.max(0, Math.min(1, seg / 15));
 }
 
-const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+
+// Dial needle and peak mark. The peak holds for 1.5 s, then falls back to the needle.
+let peak = 0, peakAt = 0;
+function drawDial() {
+  const f = dialFraction(state.stage === 'Radio' ? state.sUnits : null), now = Date.now();
+  if (f >= peak || now - peakAt > 1500) { peak = f; peakAt = now; }
+  view.querySelectorAll('[data-needle]').forEach(el => { el.style.transform = `rotate(${dialAngle(f)}deg)`; });
+  view.querySelectorAll('[data-peak]').forEach(el => { el.style.transform = `rotate(${dialAngle(peak)}deg)`; });
+}
 
 function render() {
   const s = state.settings;
@@ -311,6 +401,12 @@ function render() {
     el.querySelector('.knob-turn').style.transform = `rotate(${-135 + s[k] / LEVELS[k].max * 270}deg)`;
   });
   drawKnob();
+  drawDial();
+
+  view.querySelectorAll('[data-mem-list]').forEach(el => {
+    const html = memoriesListHtml(s);
+    if (el.dataset.last !== html) { el.innerHTML = html; el.dataset.last = html; }
+  });
 
   $('keypad302').textContent = state.keypadEntry ? '302 keypad: ' + state.keypadEntry : '';
   $('messages').innerHTML = state.messages.map(m => `<li>${esc(m)}</li>`).join('');
@@ -318,7 +414,10 @@ function render() {
 
 async function poll() {
   try {
+    const was = state;
     state = await (await fetch('/api/state')).json();
+    // Keep a frequency the mouse wheel has just set until the app has caught up.
+    if (was && busy('frequencyHz')) state.settings.frequencyHz = was.settings.frequencyHz;
     render();
   } catch {
     $('stage').textContent = 'The app is not running';
@@ -330,7 +429,10 @@ async function poll() {
 // A view can also be chosen in the address: /?view=panel, modern or mixed.
 buildHeader();
 showColour(store.get('colour', 'Amber'));
-showView(new URLSearchParams(location.search).get('view') || store.get('view', 'mixed'));
+fetch('/api/bands').then(r => r.json()).catch(() => []).then(bands => {
+  BANDS = bands.map(b => [b.name, b.startHz, b.mode, b.lowHz, b.highHz]);
+  showView(new URLSearchParams(location.search).get('view') || store.get('view', 'mixed'));
+});
 fetch('/api/version').then(r => r.text()).then(v => { $('version').textContent = v.replace(/"/g, ''); });
 fetch('/api/state').then(r => r.json()).then(s => { state = s; render(); return loadPorts(); }).then(poll);
 $('port').onfocus = loadPorts;
