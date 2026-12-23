@@ -1,27 +1,46 @@
-// Ten-Tec Web Control, stage 1 page. Polls the app for the radio's state and
-// sends only receive settings. Nothing here can make the radio transmit.
+// Ten-Tec Web Control page. Polls the app for the radio's state and sends only
+// receive settings. Nothing here can make the radio transmit.
+// The layouts are in views.js; this file drives whichever one is showing.
 'use strict';
 
 const $ = id => document.getElementById(id);
-const MODES = ['USB', 'LSB', 'CW', 'AM', 'FM'];
-const FILTERS = [8000, 6000, 5700, 5400, 5100, 4800, 4500, 4200, 3900, 3600, 3300, 3000, 2850, 2700, 2550, 2400,
-  2250, 2100, 1950, 1800, 1650, 1500, 1350, 1200, 1050, 900, 750, 675, 600, 525, 450, 375, 330, 300];
-// Band buttons: name, start frequency, mode.
-const BANDS = [['160', 1840000, 'LSB'], ['80', 3700000, 'LSB'], ['60', 5357000, 'USB'], ['40', 7100000, 'LSB'],
-  ['30', 10120000, 'CW'], ['20', 14200000, 'USB'], ['17', 18110000, 'USB'], ['15', 21200000, 'USB'],
-  ['12', 24940000, 'USB'], ['10', 28500000, 'USB']];
+const view = $('view');
+const store = {
+  get: (k, d) => { try { return localStorage.getItem('ttwc.' + k) ?? d; } catch { return d; } },
+  put: (k, v) => { try { localStorage.setItem('ttwc.' + k, v); } catch { } },
+};
 
 let state = null;
-const busyUntil = {};               // element id -> time; don't overwrite a control the user is moving
-const touch = id => { busyUntil[id] = Date.now() + 1500; };
-const busy = id => (busyUntil[id] || 0) > Date.now();
+let entry = '';                     // Front panel keypad entry
+let knobTurns = 0;                  // main tuning knob, for drawing it
+const busyUntil = {};               // setting -> time; don't overwrite a control the user is moving
+const touch = k => { busyUntil[k] = Date.now() + 1500; };
+const busy = k => (busyUntil[k] || 0) > Date.now();
 
 async function post(url, body) {
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
-  if (!r.ok) alert(await r.text());
+  if (!r.ok) { alert(await r.text()); return null; }
   return r;
 }
-const set = patch => post('/api/settings', patch);
+
+// Send a change and show the radio's settings that come back straight away.
+async function set(patch) {
+  const r = await post('/api/settings', patch);
+  if (r && state) { state.settings = await r.json(); render(); }
+}
+
+// Tuning steps from the wheel, knob or buttons are gathered and sent together.
+let pendingSteps = 0, tuneTimer = null;
+function tune(steps) {
+  pendingSteps += steps;
+  if (tuneTimer) return;
+  tuneTimer = setTimeout(async () => {
+    const n = pendingSteps; pendingSteps = 0; tuneTimer = null;
+    if (!n) return;
+    const r = await post('/api/tune', { steps: n });
+    if (r && state) { state.settings = await r.json(); render(); }
+  }, 60);
+}
 
 function formatMHz(hz) {
   const s = (hz / 1e6).toFixed(6);       // 14.074000
@@ -39,42 +58,179 @@ function parseFreq(text) {
   return Math.round(v);
 }
 
-function build() {
-  $('modes').innerHTML = MODES.map(m => `<button data-mode="${m}">${m}</button>`).join('');
-  $('filter').innerHTML = FILTERS.map(f => `<option value="${f}">${f >= 1000 ? (f / 1000) + ' kHz' : f + ' Hz'}</option>`).join('');
-  $('bands').innerHTML = BANDS.map(b => `<button data-band="${b[0]}">${b[0]}m</button>`).join('');
+// Range of each knob or slider, and how its value is shown.
+const LEVELS = {
+  volume: { max: 100, text: v => v + '%' },
+  rfGain: { max: 100, text: v => v + '%' },
+  squelch: { max: 19, text: v => v === 0 ? 'off' : 'S' + v },
+  noiseBlanker: { max: 7, text: v => v === 0 ? 'off' : String(v) },
+};
 
+function setLevel(key, v) {
+  v = Math.max(0, Math.min(LEVELS[key].max, Math.round(v)));
+  touch(key);
+  state.settings[key] = v;
+  render();
+  set({ [key]: v });
+}
+
+const nextIn = (list, value, dir) => {
+  const i = list.indexOf(value);
+  return list[Math.max(0, Math.min(list.length - 1, (i < 0 ? 0 : i) + dir))];
+};
+
+function pickBand(name) {
+  const b = BANDS.find(x => x[0] === name);
+  if (b) set({ mode: b[2] }).then(() => set({ frequencyHz: b[1] }));
+}
+
+// The on-screen keypad works like the radio's own 302 keypad (PegasusRadio.Keypad):
+// the entry is always MHz, F1 steps through the steps, F2 through the modes in the radio's order.
+const F2_MODES = ['AM', 'USB', 'LSB', 'CW', 'FM'];
+function pressKey(k) {
+  const s = state.settings;
+  if (k === 'F1') set({ stepHz: STEPS[(STEPS.indexOf(s.stepHz) + 1) % STEPS.length] });
+  else if (k === 'F2') set({ mode: F2_MODES[(F2_MODES.indexOf(s.mode) + 1) % F2_MODES.length] });
+  else if (k === 'CLR') entry = '';
+  else if (k === 'ENT') {
+    const hz = Math.round(parseFloat(entry) * 1e6);
+    entry = '';
+    if (hz >= 100000 && hz <= 30000000) set({ frequencyHz: hz });
+  }
+  else if (k === '.' && entry.includes('.')) return;
+  else if (entry.length < 10) entry += k;
+  render();
+}
+
+// One click handler for every view.
+view.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b || b.disabled || !state) return;
+  const d = b.dataset, s = state.settings;
+  if (d.mode) set({ mode: d.mode });
+  else if (d.band) pickBand(d.band);
+  else if (d.step) set({ stepHz: +d.step });
+  else if (d.filter) set({ filterHz: +d.filter });
+  else if (d.agc) set({ agc: +d.agc });
+  else if ('agcCycle' in d) set({ agc: s.agc % 3 + 1 });
+  else if (d.toggle) set({ [d.toggle]: !s[d.toggle] });
+  else if (d.tune) tune(+d.tune);
+  else if (d.stepMove) set({ stepHz: nextIn(STEPS, s.stepHz, +d.stepMove) });
+  else if (d.filterMove) set({ filterHz: nextIn(FILTERS, s.filterHz, -d.filterMove) });   // FILTERS is widest first
+  else if (d.key) pressKey(d.key);
+  else if (d.knob) {
+    const r = b.getBoundingClientRect(), L = LEVELS[d.knob];
+    setLevel(d.knob, s[d.knob] + (e.clientX < r.left + r.width / 2 ? -1 : 1) * Math.ceil(L.max / 10));
+  }
+});
+
+view.addEventListener('wheel', e => {
+  if (!state) return;
+  const up = e.deltaY < 0 ? 1 : -1;
+  const knob = e.target.closest('[data-knob]');
+  if (knob) {
+    e.preventDefault();
+    const k = knob.dataset.knob;
+    setLevel(k, state.settings[k] + up * Math.ceil(LEVELS[k].max / 20));
+  } else if (e.target.closest('[data-wheel], [data-mainknob]')) {
+    e.preventDefault();
+    if (e.target.closest('[data-mainknob]')) knobTurns += up;
+    tune(up);
+  }
+}, { passive: false });
+
+view.addEventListener('input', e => {
+  const k = e.target.dataset.slider;
+  if (k) setLevel(k, +e.target.value);
+});
+
+view.addEventListener('change', e => {
+  if ('filterList' in e.target.dataset) set({ filterHz: +e.target.value });
+});
+
+// Frequency box: type and press Enter.
+view.addEventListener('focusin', e => { if ('freq' in e.target.dataset) e.target.select(); });
+view.addEventListener('keydown', e => {
+  if (!('freq' in e.target.dataset)) return;
+  if (e.key === 'Enter') {
+    const hz = parseFreq(e.target.value);
+    if (hz) set({ frequencyHz: hz });
+    e.target.blur();
+  } else if (e.key === 'Escape') e.target.blur();
+});
+
+// Main tuning knob (Front panel): drag it round; a click without dragging tunes one step.
+const DEGREES_PER_STEP = 15;
+let drag = null;
+view.addEventListener('pointerdown', e => {
+  const k = e.target.closest('[data-mainknob]');
+  if (!k) return;
+  const r = k.getBoundingClientRect();
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  drag = { k, cx, cy, last: Math.atan2(e.clientY - cy, e.clientX - cx), sum: 0, moved: false, left: e.clientX < cx };
+  k.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+view.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const a = Math.atan2(e.clientY - drag.cy, e.clientX - drag.cx);
+  let da = (a - drag.last) * 180 / Math.PI;
+  if (da > 180) da -= 360; else if (da < -180) da += 360;
+  drag.last = a;
+  drag.sum += da;
+  while (Math.abs(drag.sum) >= DEGREES_PER_STEP) {
+    const dir = Math.sign(drag.sum);
+    drag.sum -= dir * DEGREES_PER_STEP;
+    drag.moved = true;
+    knobTurns += dir;
+    tune(dir);
+  }
+  drawKnob();
+});
+view.addEventListener('pointerup', () => {
+  if (!drag) return;
+  if (!drag.moved) { const dir = drag.left ? -1 : 1; knobTurns += dir; tune(dir); drawKnob(); }
+  drag = null;
+});
+view.addEventListener('pointercancel', () => { drag = null; });
+
+function drawKnob() {
+  const t = view.querySelector('[data-mainknob] .knob-turn');
+  if (t) t.style.transform = `rotate(${knobTurns * DEGREES_PER_STEP}deg)`;
+}
+
+// ---- Choosing a view and a display colour; kept in this browser ----
+
+function showView(name) {
+  if (!VIEWS[name]) name = 'mixed';
+  document.body.dataset.view = name;
+  $('viewPick').value = name;
+  view.innerHTML = VIEWS[name].html();
+  view.querySelectorAll('[data-segs]').forEach(el => { el.innerHTML = '<i></i>'.repeat(15); });
+  $('colours').hidden = !VIEWS[name].lcd;
+  store.put('view', name);
+  if (state) render();
+}
+
+function showColour(name) {
+  if (!COLOURS[name]) name = 'Amber';
+  const c = COLOURS[name], st = document.body.style;
+  st.setProperty('--lcd-bg', c.bg);
+  st.setProperty('--lcd-ink', c.ink);
+  st.setProperty('--lcd-hot', c.hot);
+  st.setProperty('--lcd-accent', c.accent);
+  document.body.dataset.colour = name;
+  $('colours').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.colour === name));
+  store.put('colour', name);
+}
+
+function buildHeader() {
+  $('colours').innerHTML = '<span class="dim">Display</span>' + Object.entries(COLOURS).map(([n, c]) =>
+    `<button class="swatch" data-colour="${n}" title="${n}" aria-label="${n} display" style="--sw:${c.bg};--ring:${c.ink}"><span></span></button>`).join('');
+  $('colours').onclick = e => { const b = e.target.closest('[data-colour]'); if (b) showColour(b.dataset.colour); };
+  $('viewPick').onchange = e => showView(e.target.value);
   $('connect').onclick = () => post('/api/connect', { port: $('port').value });
   $('disconnect').onclick = () => post('/api/disconnect');
-
-  document.querySelectorAll('[data-steps]').forEach(b => b.onclick = () => post('/api/tune', { steps: +b.dataset.steps }));
-  $('step').onchange = e => set({ stepHz: +e.target.value });
-  $('modes').onclick = e => { const m = e.target.dataset.mode; if (m) set({ mode: m }); };
-  $('filter').onchange = e => set({ filterHz: +e.target.value });
-  $('bands').onclick = e => {
-    const b = BANDS.find(x => x[0] === e.target.dataset.band);
-    if (b) set({ mode: b[2] }).then(() => set({ frequencyHz: b[1] }));
-  };
-  $('agc').onclick = e => { const a = e.target.dataset.agc; if (a) set({ agc: +a }); };
-  $('nr').onclick = () => set({ noiseReduction: !state.settings.noiseReduction });
-  $('an').onclick = () => set({ autoNotch: !state.settings.autoNotch });
-  $('att').onclick = () => set({ attenuator: !state.settings.attenuator });
-
-  for (const [id, key] of [['volume', 'volume'], ['rfGain', 'rfGain'], ['squelch', 'squelch'], ['nb', 'noiseBlanker']]) {
-    const el = $(id);
-    el.oninput = () => { touch(id); el.nextElementSibling.value = el.value; set({ [key]: +el.value }); };
-  }
-
-  const freq = $('freq');
-  freq.onfocus = () => freq.select();
-  freq.onkeydown = e => {
-    if (e.key === 'Enter') {
-      const hz = parseFreq(freq.value);
-      if (hz) set({ frequencyHz: hz });
-      freq.blur();
-    } else if (e.key === 'Escape') freq.blur();
-  };
-  freq.onwheel = e => { e.preventDefault(); post('/api/tune', { steps: e.deltaY < 0 ? 1 : -1 }); };
 }
 
 async function loadPorts() {
@@ -85,10 +241,14 @@ async function loadPorts() {
   if (keep && ports.includes(keep)) sel.value = keep;
 }
 
-function sWidth(s) {
+// S-meter as a fraction of full scale (15 segments: S1-S9 then +10 to +60 dB).
+function meterFraction(s) {
   if (s == null) return 0;
-  return s <= 9 ? s / 9 * 56 : Math.min(100, 56 + (s - 9) / 10 * 44);
+  const seg = s <= 9 ? s : 9 + (s - 9) * 0.6;
+  return Math.max(0, Math.min(1, seg / 15));
 }
+
+const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 function render() {
   const s = state.settings;
@@ -97,31 +257,63 @@ function render() {
   $('stage').className = 'stage ' + state.stage;
   $('connect').disabled = state.stage === 'Starting' || state.stage === 'Monitor' || connected;
   $('disconnect').disabled = state.stage === 'Disconnected';
-  document.querySelector('.panel').classList.toggle('offline', !connected);
+  view.classList.toggle('offline', !connected);
+  const voice = s.mode === 'AM' || s.mode === 'FM';
+  const agcName = (AGCS.find(a => a[0] === s.agc) || AGCS[1])[1];
 
-  if (document.activeElement !== $('freq')) $('freq').value = formatMHz(s.frequencyHz);
-  $('modeShow').textContent = s.mode;
-  $('meterFill').style.width = sWidth(state.sUnits) + '%';
-  $('sLabel').textContent = state.sLabel;
+  const shows = {
+    mode: s.mode, filter: s.filterHz, step: stepText(s.stepHz), sLabel: state.sLabel,
+    agcTag: 'AGC-' + agcName[0], agcLong: 'AGC ' + agcName.toUpperCase(),
+    entry: entry ? entry + '_' : state.keypadEntry ? '302: ' + state.keypadEntry : 'MHz',
+  };
+  for (const k in LEVELS) shows[k] = LEVELS[k].text(s[k]);
+  view.querySelectorAll('[data-show]').forEach(el => { const v = shows[el.dataset.show]; if (v !== undefined && el.textContent !== String(v)) el.textContent = v; });
 
-  $('step').value = s.stepHz;
-  $('filter').value = s.filterHz;
-  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === s.mode));
-  document.querySelectorAll('[data-agc]').forEach(b => b.classList.toggle('active', +b.dataset.agc === s.agc));
-  $('nr').classList.toggle('active', s.noiseReduction);
-  $('an').classList.toggle('active', s.autoNotch);
-  $('att').classList.toggle('active', s.attenuator);
+  view.querySelectorAll('[data-freq]').forEach(el => { if (document.activeElement !== el) el.value = formatMHz(s.frequencyHz); });
+
+  const frac = meterFraction(state.sUnits);
+  view.querySelectorAll('[data-bar]').forEach(el => { el.style.width = (frac * 100) + '%'; });
+  view.querySelectorAll('[data-segs]').forEach(el => {
+    const lit = Math.round(frac * 15);
+    [...el.children].forEach((seg, i) => { seg.className = (i < lit ? 'lit' : '') + (i >= 9 ? ' hot' : ''); });
+  });
+
+  const on = (sel, test) => view.querySelectorAll(sel).forEach(b => b.classList.toggle('active', test(b.dataset)));
+  on('[data-mode]', d => d.mode === s.mode);
+  on('[data-step]', d => +d.step === s.stepHz);
+  on('[data-filter]', d => +d.filter === s.filterHz);
+  on('[data-agc]', d => +d.agc === s.agc);
+  on('[data-toggle]', d => !!s[d.toggle] && !(voice && d.toggle !== 'attenuator'));
+  on('[data-band]', d => { const b = BANDS.find(x => x[0] === d.band); return b && s.frequencyHz >= b[3] && s.frequencyHz <= b[4]; });
   // NR and notch work in SSB and CW only (guide p21).
-  $('nr').disabled = $('an').disabled = s.mode === 'AM' || s.mode === 'FM';
+  view.querySelectorAll('[data-toggle="noiseReduction"], [data-toggle="autoNotch"]').forEach(b => { b.disabled = voice; });
+  view.querySelectorAll('[data-tag]').forEach(t => {
+    const k = t.dataset.tag;
+    t.classList.toggle('on', k === 'noiseBlanker' ? s.noiseBlanker > 0 : !!s[k] && !(voice && k !== 'attenuator'));
+  });
 
-  for (const [id, v] of [['volume', s.volume], ['rfGain', s.rfGain], ['squelch', s.squelch], ['nb', s.noiseBlanker]]) {
-    if (busy(id)) continue;
-    $(id).value = v;
-    $(id).nextElementSibling.value = id === 'squelch' && v === 0 ? 'off' : id === 'nb' && v === 0 ? 'off' : v;
+  view.querySelectorAll('[data-quickfilters]').forEach(el => {
+    if (el.dataset.forMode !== s.mode) {
+      el.dataset.forMode = s.mode;
+      el.innerHTML = QUICK_FILTERS[s.mode].map(w => `<button class="chip" data-filter="${w}">${filterText(w)}</button>`).join('');
+      on('[data-filter]', d => +d.filter === s.filterHz);
+    }
+  });
+  view.querySelectorAll('[data-filter-list]').forEach(el => { if (document.activeElement !== el) el.value = s.filterHz; });
+
+  for (const k in LEVELS) {
+    if (busy(k)) continue;
+    view.querySelectorAll(`[data-slider="${k}"]`).forEach(el => { el.value = s[k]; });
   }
+  // Small knobs: always drawn from the value, so they follow a click at once.
+  view.querySelectorAll('[data-knob]').forEach(el => {
+    const k = el.dataset.knob;
+    el.querySelector('.knob-turn').style.transform = `rotate(${-135 + s[k] / LEVELS[k].max * 270}deg)`;
+  });
+  drawKnob();
 
-  $('keypad').textContent = state.keypadEntry ? '302: ' + state.keypadEntry : '';
-  $('messages').innerHTML = state.messages.map(m => `<li>${m.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</li>`).join('');
+  $('keypad302').textContent = state.keypadEntry ? '302 keypad: ' + state.keypadEntry : '';
+  $('messages').innerHTML = state.messages.map(m => `<li>${esc(m)}</li>`).join('');
 }
 
 async function poll() {
@@ -135,7 +327,10 @@ async function poll() {
   setTimeout(poll, 300);
 }
 
-build();
+// A view can also be chosen in the address: /?view=panel, modern or mixed.
+buildHeader();
+showColour(store.get('colour', 'Amber'));
+showView(new URLSearchParams(location.search).get('view') || store.get('view', 'mixed'));
 fetch('/api/version').then(r => r.text()).then(v => { $('version').textContent = v.replace(/"/g, ''); });
-fetch('/api/state').then(r => r.json()).then(s => { state = s; return loadPorts(); }).then(poll);
+fetch('/api/state').then(r => r.json()).then(s => { state = s; render(); return loadPorts(); }).then(poll);
 $('port').onfocus = loadPorts;

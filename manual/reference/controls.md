@@ -1,0 +1,60 @@
+# Controls
+
+These work the same in every view. Where a view shows a control differently, [The three views](views.md) says how.
+
+## Top of the page
+
+| Control | What it does |
+|---------|--------------|
+| **View** | Front panel, Modern or Mixed |
+| **Display** | LCD colour, in Front panel and Mixed |
+| **Manual** | Opens this manual, from your own PC |
+| Port list | The serial ports on this PC, and **SIM** for the simulated radio. Click it to refresh the list |
+| **Connect** / **Disconnect** | Start or stop talking to the radio. TTWC remembers the port |
+| Status | What the connection is doing; see [Quick start](../getting-started/quick-start.md) |
+
+## Frequency
+
+- **Type it.** Click the frequency, type, press **Enter** (**Esc** cancels). `14.074`, `14.074.000` and `14,074` are read as MHz; `14074` as kHz; `14074000` as Hz.
+- **Mouse wheel** over the display: one step per notch.
+- **‹ ›** buttons, the tuning knob or the keypad: see [The three views](views.md).
+- The Pegasus covers 100 kHz to 30 MHz.
+
+## Step
+
+10 Hz, 50 Hz, 100 Hz, 500 Hz, 1 kHz, 2.5 kHz, 5 kHz and 10 kHz. The step is kept by TTWC; the radio doesn't need it.
+
+## Mode
+
+LSB, USB, CW, AM and FM. Changing mode picks that mode's usual filter: 2.4 kHz for SSB, 525 Hz for CW, 6 kHz for AM, 8 kHz for FM.
+
+## Filter
+
+Any of the Pegasus's 34 receive filters: 300, 330, 375, 450, 525, 600, 675, 750, 900 Hz, then 1.05 to 3 kHz in 150 Hz steps, 3.3 to 6 kHz in 300 Hz steps, and 8 kHz.
+
+## Band
+
+160, 80, 60, 40, 30, 20, 17, 15, 12 and 10 m. A band button goes to a fixed frequency and mode on that band (for example 40 m: 7.100 MHz LSB). The button for the band you are in is lit.
+
+## Levels
+
+| Control | Range | Notes |
+|---------|-------|-------|
+| Volume (AF gain) | 0 to 100% | |
+| RF gain | 0 to 100% | |
+| Squelch | off, S1 to S19 | Mutes the audio below this signal level |
+| Noise blanker | off, 1 to 7 | |
+
+## AGC and DSP
+
+| Control | What it does |
+|---------|--------------|
+| **AGC** | Slow, Med or Fast |
+| **NR** | Noise reduction. SSB and CW only |
+| **Notch** | Automatic notch. SSB and CW only |
+| **ATT** | Attenuator |
+
+## Bottom of the page
+
+- **302 keypad:** if you have a Model 302 keypad and knob on the radio, what you type on it shows here.
+- **Messages:** what TTWC has done, newest last.
