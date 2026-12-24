@@ -18,6 +18,17 @@ public sealed record RxSettings
     public bool Attenuator { get; init; }
     public int Squelch { get; init; }           // S units, 0 off
     public int StepHz { get; init; } = 100;     // app only, not sent to the radio
+    public bool Rit { get; init; }              // receive offset on or off
+    public int RitHz { get; init; }             // the offset, kept while RIT is off
+
+    public const int MaxRitHz = 9990;
+
+    /// <summary>
+    /// The frequency the receiver is tuned to: the dial frequency plus the RIT offset when RIT is on.
+    /// The Pegasus has no RIT command, so the app does it by tuning the receiver.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int ReceiveHz => Math.Clamp(FrequencyHz + (Rit ? RitHz : 0), PegasusProtocol.MinHz, PegasusProtocol.MaxHz);
 
     /// <summary>Clamp every value into range, so a bad settings file or request can't send nonsense.</summary>
     public RxSettings Normalised()
@@ -34,6 +45,7 @@ public sealed record RxSettings
             Agc = Math.Clamp(Agc, 1, 3),
             NoiseBlanker = Math.Clamp(NoiseBlanker, 0, 7),
             Squelch = Math.Clamp(Squelch, 0, 19),
+            RitHz = Math.Clamp(RitHz, -MaxRitHz, MaxRitHz),
             StepHz = StepHz is 10 or 50 or 100 or 500 or 1000 or 2500 or 5000 or 10000 ? StepHz : 100,
         };
     }

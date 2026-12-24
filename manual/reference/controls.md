@@ -25,6 +25,16 @@ These work the same in every view. Where a view shows a control differently, [Th
 
 10 Hz, 50 Hz, 100 Hz, 500 Hz, 1 kHz, 2.5 kHz, 5 kHz and 10 kHz. The step is kept by TTWC; the radio doesn't need it.
 
+## RIT
+
+RIT moves the frequency you hear without moving the frequency on the display. Use it when a station is a little off your frequency.
+
+- **RIT** turns it on and off. The offset is kept while it is off.
+- **− / +** change the offset by 10 Hz, and so does the mouse wheel over that row. It goes up to 9.99 kHz each way.
+- **Clear** sets it back to zero.
+
+The Pegasus has no RIT of its own, so TTWC does it by retuning the receiver. Changing band or recalling a memory leaves RIT as it was.
+
 ## Mode
 
 LSB, USB, CW, AM and FM. Changing mode picks that mode's usual filter: 2.4 kHz for SSB, 525 Hz for CW, 6 kHz for AM, 8 kHz for FM.

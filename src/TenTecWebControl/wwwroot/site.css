@@ -109,6 +109,12 @@ body[data-view="panel"] .bar { background: #15171a; border-color: #34373d; }
 .key.ent { background: color-mix(in srgb, var(--lcd-accent) 30%, #2a2d32); }
 .pa-help { font-size: 12px; line-height: 1.5; color: var(--dim); }
 
+/* ---- RIT, in every view ---- */
+.rit-row { display: flex; align-items: center; gap: 6px; }
+.rit-row .ledbtn, .rit-row .chip { flex: 0 0 auto; min-width: 64px; }
+.rit-row .sq { height: 44px; }
+.rit-value { width: 10ch; text-align: center; font: 600 16px var(--mono); }
+
 /* ---- Modern and Mixed ---- */
 .cards { display: flex; flex-wrap: wrap; gap: 20px; }
 .cards-main { flex: 1 1 640px; display: grid; gap: 20px; align-content: start; min-width: 0; }

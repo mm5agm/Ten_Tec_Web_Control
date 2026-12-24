@@ -105,6 +105,16 @@ function setLevel(key, v) {
   set({ [key]: v });
 }
 
+// RIT offset, in 10 Hz steps up to 9.99 kHz each way (RxSettings.MaxRitHz).
+const ritText = hz => (hz > 0 ? '+' : hz < 0 ? '−' : '') + Math.abs(hz) + ' Hz';
+function setRit(hz) {
+  hz = Math.max(-9990, Math.min(9990, hz));
+  state.settings.ritHz = hz;
+  touch('ritHz');
+  render();
+  set({ ritHz: hz });
+}
+
 const nextIn = (list, value, dir) => {
   const i = list.indexOf(value);
   return list[Math.max(0, Math.min(list.length - 1, (i < 0 ? 0 : i) + dir))];
@@ -190,6 +200,8 @@ view.addEventListener('click', e => {
   else if (d.tune) tune(+d.tune);
   else if (d.stepMove) set({ stepHz: nextIn(STEPS, s.stepHz, +d.stepMove) });
   else if (d.filterMove) set({ filterHz: nextIn(FILTERS, s.filterHz, -d.filterMove) });   // FILTERS is widest first
+  else if (d.ritMove) setRit(s.ritHz + 10 * d.ritMove);
+  else if ('ritClear' in d) setRit(0);
   else if (d.key) pressKey(d.key);
   else if ('memSave' in d) saveMemory();
   else if (d.memRecall) recallMemory(+d.memRecall);
@@ -209,6 +221,9 @@ view.addEventListener('wheel', e => {
     e.preventDefault();
     const k = knob.dataset.knob;
     setLevel(k, state.settings[k] + up * Math.ceil(LEVELS[k].max / 20));
+  } else if (e.target.closest('[data-rit-wheel]')) {
+    e.preventDefault();
+    setRit(state.settings.ritHz + 10 * up);
   } else if ('freq' in e.target.dataset && document.activeElement !== e.target
     && digitPlace(e.target, e.clientX) !== null) {
     e.preventDefault();
@@ -349,10 +364,12 @@ function render() {
   $('disconnect').disabled = state.stage === 'Disconnected';
   view.classList.toggle('offline', !connected);
   const voice = s.mode === 'AM' || s.mode === 'FM';
+  // NR and notch work in SSB and CW only (guide p21).
+  const usable = k => !(voice && (k === 'noiseReduction' || k === 'autoNotch'));
   const agcName = (AGCS.find(a => a[0] === s.agc) || AGCS[1])[1];
 
   const shows = {
-    mode: s.mode, filter: s.filterHz, step: stepText(s.stepHz), sLabel: state.sLabel,
+    mode: s.mode, filter: s.filterHz, step: stepText(s.stepHz), sLabel: state.sLabel, ritHz: ritText(s.ritHz),
     agcTag: 'AGC-' + agcName[0], agcLong: 'AGC ' + agcName.toUpperCase(),
     entry: entry ? entry + '_' : state.keypadEntry ? '302: ' + state.keypadEntry : 'MHz',
   };
@@ -373,13 +390,12 @@ function render() {
   on('[data-step]', d => +d.step === s.stepHz);
   on('[data-filter]', d => +d.filter === s.filterHz);
   on('[data-agc]', d => +d.agc === s.agc);
-  on('[data-toggle]', d => !!s[d.toggle] && !(voice && d.toggle !== 'attenuator'));
+  on('[data-toggle]', d => !!s[d.toggle] && usable(d.toggle));
   on('[data-band]', d => { const b = BANDS.find(x => x[0] === d.band); return b && s.frequencyHz >= b[3] && s.frequencyHz <= b[4]; });
-  // NR and notch work in SSB and CW only (guide p21).
   view.querySelectorAll('[data-toggle="noiseReduction"], [data-toggle="autoNotch"]').forEach(b => { b.disabled = voice; });
   view.querySelectorAll('[data-tag]').forEach(t => {
     const k = t.dataset.tag;
-    t.classList.toggle('on', k === 'noiseBlanker' ? s.noiseBlanker > 0 : !!s[k] && !(voice && k !== 'attenuator'));
+    t.classList.toggle('on', k === 'noiseBlanker' ? s.noiseBlanker > 0 : !!s[k] && usable(k));
   });
 
   view.querySelectorAll('[data-quickfilters]').forEach(el => {
@@ -418,6 +434,7 @@ async function poll() {
     state = await (await fetch('/api/state')).json();
     // Keep a frequency the mouse wheel has just set until the app has caught up.
     if (was && busy('frequencyHz')) state.settings.frequencyHz = was.settings.frequencyHz;
+    if (was && busy('ritHz')) state.settings.ritHz = was.settings.ritHz;
     render();
   } catch {
     $('stage').textContent = 'The app is not running';
