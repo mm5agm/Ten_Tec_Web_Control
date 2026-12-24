@@ -29,7 +29,7 @@ These work the same in every view. Where a view shows a control differently, [Th
 
 RIT moves the frequency you hear without moving the frequency on the display. Use it when a station is a little off your frequency.
 
-- **RIT** turns it on and off. The offset is kept while it is off.
+- **RIT** turns it on and off. The offset is kept while it is off. Changing the offset switches RIT on.
 - **− / +** change the offset by 10 Hz, and so does the mouse wheel over that row. It goes up to 9.99 kHz each way.
 - **Clear** sets it back to zero.
 

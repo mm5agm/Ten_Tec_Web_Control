@@ -23,10 +23,32 @@ async function post(url, body, method = 'POST') {
   return r;
 }
 
+// Show settings from the app, but keep any value the user is still changing: a reply can be
+// older than the last click. The settings named in fresh are always taken from the app.
+function adopt(settings, fresh = []) {
+  const was = state.settings;
+  for (const k in settings) if (busy(k) && !fresh.includes(k)) settings[k] = was[k];
+  state.settings = settings;
+}
+
 // Send a change and show the radio's settings that come back straight away.
 async function set(patch) {
+  for (const k in patch) delete quick[k];     // this is newer than anything still waiting in setQuick
   const r = await post('/api/settings', patch);
-  if (r && state) { state.settings = await r.json(); render(); }
+  if (r && state) { adopt(await r.json(), Object.keys(patch)); render(); }
+}
+
+// For controls that change quickly (wheel, sliders, repeated clicks): show the new values at once
+// and send the latest ones at most every 80 ms, so no step is lost however slow the reply is.
+let quick = {}, quickTimer = null;
+function setQuick(patch) {
+  for (const k in patch) { state.settings[k] = patch[k]; touch(k); }
+  Object.assign(quick, patch);
+  render();
+  quickTimer ??= setTimeout(() => {
+    const p = quick; quick = {}; quickTimer = null;
+    post('/api/settings', p);
+  }, 80);
 }
 
 // Tuning steps from the wheel, knob or buttons are gathered and sent together.
@@ -38,21 +60,12 @@ function tune(steps) {
     const n = pendingSteps; pendingSteps = 0; tuneTimer = null;
     if (!n) return;
     const r = await post('/api/tune', { steps: n });
-    if (r && state) { state.settings = await r.json(); render(); }
+    if (r && state) { adopt(await r.json(), ['frequencyHz']); render(); }
   }, 60);
 }
 
 // Mouse wheel over one digit of the frequency changes that digit (like YWC).
-// The new frequency shows at once and is sent at most every 80 ms while the wheel turns.
-let freqTimer = null;
-function tuneHz(delta) {
-  const s = state.settings;
-  s.frequencyHz = Math.max(100000, Math.min(30000000, s.frequencyHz + delta));
-  touch('frequencyHz');
-  render();
-  if (freqTimer) return;
-  freqTimer = setTimeout(() => { freqTimer = null; post('/api/settings', { frequencyHz: state.settings.frequencyHz }); }, 80);
-}
+const tuneHz = delta => setQuick({ frequencyHz: Math.max(100000, Math.min(30000000, state.settings.frequencyHz + delta)) });
 
 // Which digit of the frequency box is under the mouse, as its value in Hz (1, 10 ... 10 000 000), or null.
 let measure = null;
@@ -64,7 +77,7 @@ function digitPlace(input, clientX) {
   const text = input.value;
   let x = clientX - input.getBoundingClientRect().left - parseFloat(st.borderLeftWidth) - parseFloat(st.paddingLeft) + input.scrollLeft;
   for (let i = 0; i < text.length; i++) {
-    x -= measure.measureText(text[i]).width + spacing;
+    x -= measure.measureText(/\d/.test(text[i]) ? '0' : text[i]).width + spacing;   // the digits are drawn equally wide
     if (x < 0) {
       if (!/\d/.test(text[i])) return null;
       return 10 ** (text.slice(i + 1).replace(/\D/g, '').length);
@@ -98,22 +111,13 @@ const LEVELS = {
 };
 
 function setLevel(key, v) {
-  v = Math.max(0, Math.min(LEVELS[key].max, Math.round(v)));
-  touch(key);
-  state.settings[key] = v;
-  render();
-  set({ [key]: v });
+  setQuick({ [key]: Math.max(0, Math.min(LEVELS[key].max, Math.round(v))) });
 }
 
 // RIT offset, in 10 Hz steps up to 9.99 kHz each way (RxSettings.MaxRitHz).
 const ritText = hz => (hz > 0 ? '+' : hz < 0 ? '−' : '') + Math.abs(hz) + ' Hz';
-function setRit(hz) {
-  hz = Math.max(-9990, Math.min(9990, hz));
-  state.settings.ritHz = hz;
-  touch('ritHz');
-  render();
-  set({ ritHz: hz });
-}
+// Moving the offset also switches RIT on; otherwise the number would change but not the receiver.
+const moveRit = dir => setQuick({ rit: true, ritHz: Math.max(-9990, Math.min(9990, state.settings.ritHz + 10 * dir)) });
 
 const nextIn = (list, value, dir) => {
   const i = list.indexOf(value);
@@ -122,12 +126,14 @@ const nextIn = (list, value, dir) => {
 
 // Band buttons go back to where you last were on that band (the app's band stack).
 async function pickBand(name) {
+  delete quick.frequencyHz;
   const r = await post('/api/band', { name });
   if (r && state) { state.settings = await r.json(); render(); }
 }
 
 // ---- Memories ----
 async function recallMemory(id) {
+  delete quick.frequencyHz;
   const r = await post(`/api/memories/${id}/recall`);
   if (r && state) { state.settings = await r.json(); render(); }
 }
@@ -200,8 +206,8 @@ view.addEventListener('click', e => {
   else if (d.tune) tune(+d.tune);
   else if (d.stepMove) set({ stepHz: nextIn(STEPS, s.stepHz, +d.stepMove) });
   else if (d.filterMove) set({ filterHz: nextIn(FILTERS, s.filterHz, -d.filterMove) });   // FILTERS is widest first
-  else if (d.ritMove) setRit(s.ritHz + 10 * d.ritMove);
-  else if ('ritClear' in d) setRit(0);
+  else if (d.ritMove) moveRit(+d.ritMove);
+  else if ('ritClear' in d) setQuick({ ritHz: 0 });
   else if (d.key) pressKey(d.key);
   else if ('memSave' in d) saveMemory();
   else if (d.memRecall) recallMemory(+d.memRecall);
@@ -223,7 +229,7 @@ view.addEventListener('wheel', e => {
     setLevel(k, state.settings[k] + up * Math.ceil(LEVELS[k].max / 20));
   } else if (e.target.closest('[data-rit-wheel]')) {
     e.preventDefault();
-    setRit(state.settings.ritHz + 10 * up);
+    moveRit(up);
   } else if ('freq' in e.target.dataset && document.activeElement !== e.target
     && digitPlace(e.target, e.clientX) !== null) {
     e.preventDefault();
@@ -432,9 +438,8 @@ async function poll() {
   try {
     const was = state;
     state = await (await fetch('/api/state')).json();
-    // Keep a frequency the mouse wheel has just set until the app has caught up.
-    if (was && busy('frequencyHz')) state.settings.frequencyHz = was.settings.frequencyHz;
-    if (was && busy('ritHz')) state.settings.ritHz = was.settings.ritHz;
+    // Keep values the user has just changed until the app has caught up.
+    if (was) { const s = state.settings; state.settings = was.settings; adopt(s); }
     render();
   } catch {
     $('stage').textContent = 'The app is not running';
