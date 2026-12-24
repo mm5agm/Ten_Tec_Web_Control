@@ -4,6 +4,7 @@
 //   data-mode, data-band, data-step, data-filter, data-agc   pick a value
 //   data-toggle="noiseReduction|autoNotch|attenuator"        on/off
 //   data-tune="-1|1"        tune by steps      data-wheel     mouse wheel tunes
+//   data-rit-move="-1|1", data-rit-clear, data-rit-wheel     the RIT offset
 //   data-knob / data-slider = a setting name   data-show      text filled in
 //   data-dial      the S-meter dial              data-mem-*     the memory list
 'use strict';
@@ -42,6 +43,7 @@ function lcdHtml() {
       <span>STEP <span data-show="step"></span></span>
       <span class="grow"></span>
       <span class="tag on" data-show="agcTag"></span>
+      <span class="tag" data-tag="rit">RIT <span data-show="ritHz"></span></span>
       <span class="tag" data-tag="noiseBlanker">NB</span>
       <span class="tag" data-tag="noiseReduction">NR</span>
       <span class="tag" data-tag="autoNotch">NTCH</span>
@@ -108,6 +110,18 @@ function memoriesHtml() {
   </div>`;
 }
 
+// RIT: moves the receive frequency only; the dial frequency stays put.
+function ritHtml(button) {
+  return `
+      <div class="rit-row" data-rit-wheel>
+        ${button}
+        <button class="sq" data-rit-move="-1" aria-label="RIT down 10 Hz" title="RIT down 10 Hz">−</button>
+        <span class="rit-value" data-show="ritHz" title="Scroll the mouse wheel here: 10 Hz a notch"></span>
+        <button class="sq" data-rit-move="1" aria-label="RIT up 10 Hz" title="RIT up 10 Hz">+</button>
+        <button class="chip" data-rit-clear title="Set the RIT offset back to zero">Clear</button>
+      </div>`;
+}
+
 const ledButton = (attr, value, label) =>
   `<button class="ledbtn" ${attr}="${value}"><span class="led"></span>${label}</button>`;
 
@@ -143,6 +157,7 @@ function panelView() {
           <button class="sq" data-filter-move="1" aria-label="Wider filter" title="Wider filter">+</button>
         </span>
       </div>
+      ${ritHtml(ledButton('data-toggle', 'rit', 'RIT'))}
     </div>
 
     <div class="pa-mid">
@@ -208,7 +223,7 @@ function cardsView(withLcd) {
   return `
   <div class="cards">
     <div class="cards-main">
-      <section class="card">${display}</section>
+      <section class="card">${display}${ritHtml(chip('data-toggle', 'rit', 'RIT'))}</section>
       <div class="cards-row">
         <section class="card fixed">
           <span class="cap">MODE</span>

@@ -54,6 +54,30 @@ public class PegasusProtocolTests
         Assert.Contains(mode, c => c[0] == (byte)'N');
     }
 
+    [Fact]
+    public void Rit_moves_only_the_receive_tuning()
+    {
+        var a = new RxSettings { RitHz = 250 };
+        Assert.Equal(a.FrequencyHz, a.ReceiveHz);                    // off: the offset is kept but not used
+        Assert.Empty(PegasusProtocol.Changes(new RxSettings(), a));
+
+        var on = a with { Rit = true };
+        var sent = Assert.Single(PegasusProtocol.Changes(a, on));
+        Assert.Equal(PegasusProtocol.Tuning(a.FrequencyHz + 250, "USB", 2400), sent);
+        Assert.True(PegasusProtocol.IsAllowed(sent, monitorMode: false));
+        Assert.Equal(a.FrequencyHz, on.FrequencyHz);
+        Assert.Equal(a.FrequencyHz - 250, (on with { RitHz = -250 }).ReceiveHz);
+    }
+
+    [Fact]
+    public void Rit_stays_inside_its_limit_and_the_radios_range()
+    {
+        Assert.Equal(9990, new RxSettings { RitHz = 50_000 }.Normalised().RitHz);
+        Assert.Equal(-9990, new RxSettings { RitHz = -50_000 }.Normalised().RitHz);
+        Assert.Equal(30_000_000, new RxSettings { FrequencyHz = 30_000_000, Rit = true, RitHz = 500 }.ReceiveHz);
+        Assert.Equal(100_000, new RxSettings { FrequencyHz = 100_000, Rit = true, RitHz = -500 }.ReceiveHz);
+    }
+
     [Theory]
     [InlineData("#1\r")]   // transmitter on
     [InlineData("Q1\r")]   // key down

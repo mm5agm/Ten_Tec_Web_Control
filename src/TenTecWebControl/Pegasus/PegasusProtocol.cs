@@ -121,7 +121,7 @@ public static class PegasusProtocol
         Squelch(s.Squelch),
         Mode(s.Mode),
         Filter(s.FilterHz),
-        Tuning(s.FrequencyHz, s.Mode, s.FilterHz),
+        Tuning(s.ReceiveHz, s.Mode, s.FilterHz),
         RfGain(s.RfGain),
         Agc(s.Agc),
         NoiseReductionAndNotch(s.NoiseReduction, s.AutoNotch),

@@ -46,6 +46,8 @@ api.MapPost("/settings", (PegasusRadio radio, SettingsPatch p) =>
         Attenuator = p.Attenuator ?? s.Attenuator,
         Squelch = p.Squelch ?? s.Squelch,
         StepHz = p.StepHz ?? s.StepHz,
+        Rit = p.Rit ?? s.Rit,
+        RitHz = p.RitHz ?? s.RitHz,
     });
 });
 api.MapGet("/bands", () => Bands.All);
@@ -90,4 +92,5 @@ record TuneRequest(int Steps);
 record BandRequest(string? Name);
 record MemoryRequest(string? Name);
 record SettingsPatch(int? FrequencyHz, string? Mode, int? FilterHz, int? Volume, int? RfGain, int? Agc,
-    bool? NoiseReduction, bool? AutoNotch, int? NoiseBlanker, bool? Attenuator, int? Squelch, int? StepHz);
+    bool? NoiseReduction, bool? AutoNotch, int? NoiseBlanker, bool? Attenuator, int? Squelch, int? StepHz,
+    bool? Rit, int? RitHz);
