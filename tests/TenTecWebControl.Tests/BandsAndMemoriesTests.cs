@@ -79,6 +79,53 @@ public sealed class BandsAndMemoriesTests : IDisposable
     }
 
     [Fact]
+    public void Vfos_keep_their_own_frequency_mode_and_filter()
+    {
+        using var radio = NewRadio();
+        radio.PickBand("20");
+        radio.CopyVfo();
+        var b = radio.SelectVfo("B")!;
+        Assert.Equal((14_200_000, "USB"), (b.FrequencyHz, b.Mode));
+
+        radio.Update(s => s with { FrequencyHz = 7_030_000, Volume = 44 });
+        radio.SetMode("CW");
+        radio.Update(s => s with { FilterHz = 525 });
+
+        var a = radio.SelectVfo("A")!;
+        Assert.Equal((14_200_000, "USB", 2400), (a.FrequencyHz, a.Mode, a.FilterHz));
+        Assert.Equal(44, a.Volume);     // shared by both VFOs
+        b = radio.SelectVfo("B")!;
+        Assert.Equal((7_030_000, "CW", 525), (b.FrequencyHz, b.Mode, b.FilterHz));
+    }
+
+    [Fact]
+    public void Choosing_the_vfo_in_use_or_a_wrong_name_changes_nothing()
+    {
+        using var radio = NewRadio();
+        radio.SelectVfo("B");
+        radio.Update(s => s with { FrequencyHz = 10_120_000 });
+        Assert.Equal(10_120_000, radio.SelectVfo("B")!.FrequencyHz);
+        Assert.Null(radio.SelectVfo("C"));
+        Assert.Null(radio.SelectVfo(null));
+        Assert.Equal(10_120_000, radio.Settings.FrequencyHz);
+    }
+
+    [Fact]
+    public void Vfos_survive_a_restart()
+    {
+        using (var radio = NewRadio())
+        {
+            radio.Update(s => s with { FrequencyHz = 14_100_000 });
+            radio.SelectVfo("B");
+            radio.Update(s => s with { FrequencyHz = 3_700_000 });
+        }
+        using var again = NewRadio();
+        Assert.Equal(3_700_000, again.Settings.FrequencyHz);
+        Assert.Equal(3_700_000, again.SelectVfo("B")!.FrequencyHz);    // B is still the one in use
+        Assert.Equal(14_100_000, again.SelectVfo("A")!.FrequencyHz);
+    }
+
+    [Fact]
     public void Memory_names_are_cut_to_24_characters()
         => Assert.Equal(24, PegasusRadio.CleanName(new string('x', 40), new RxSettings()).Length);
 

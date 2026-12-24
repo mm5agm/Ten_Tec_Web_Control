@@ -1,13 +1,13 @@
 # Controls
 
-These work the same in every view. Where a view shows a control differently, [The three views](views.md) says how.
+These work the same in every view. Where a view shows a control differently, [The views](views.md) says how.
 
 ## Top of the page
 
 | Control | What it does |
 |---------|--------------|
-| **View** | Front panel, Modern or Mixed |
-| **Display** | LCD colour, in Front panel and Mixed |
+| **View** | Standard, Front panel, Modern or Mixed |
+| **Display** | LCD colour, in every view but Modern |
 | **Manual** | Opens this manual, from your own PC |
 | Port list | The serial ports on this PC, and **SIM** for the simulated radio. Click it to refresh the list |
 | **Connect** / **Disconnect** | Start or stop talking to the radio. TTWC remembers the port |
@@ -18,8 +18,16 @@ These work the same in every view. Where a view shows a control differently, [Th
 - **Type it.** Click the frequency, type, press **Enter** (**Esc** cancels). `14.074`, `14.074.000` and `14,074` are read as MHz; `14074` as kHz; `14074000` as Hz.
 - **Mouse wheel over a digit** of the frequency changes that digit: over the kHz digit it tunes 1 kHz a notch, over the 100 Hz digit 100 Hz a notch, and so on.
 - **Mouse wheel** elsewhere on the display: one step per notch.
-- **‹ ›** buttons, the tuning knob or the keypad: see [The three views](views.md).
+- **‹ ›** buttons, the tuning knob or the keypad: see [The views](views.md).
 - The Pegasus covers 100 kHz to 30 MHz.
+
+## VFO A and B
+
+In the Standard view, **A** and **B** are two frequencies you can switch between, each with its own mode and filter. The one in use is lit. **Copy A to B** copies the one in use to the other; when B is in use the button says **Copy B to A**.
+
+The Pegasus has one receiver and no VFOs of its own, so TTWC keeps both and retunes the receiver. You hear one at a time. Volume, gains, step and RIT are shared by both. TTWC remembers both between runs.
+
+The other views work on whichever VFO is in use, and the LCD says which it is.
 
 ## Step
 
@@ -49,7 +57,7 @@ Any of the Pegasus's 34 receive filters: 300, 330, 375, 450, 525, 600, 675, 750,
 
 ## S-meter
 
-Every view has an S-meter dial: S1 to S9, then +20, +40 and +60 dB in red. The small red mark holds the strongest signal for a second or two. Front panel and Mixed draw it in the display colour. The bar or segments under the frequency show the same reading.
+Every view has an S-meter dial: S1 to S9, then +20, +40 and +60 dB in red. The small red mark holds the strongest signal for a second or two. Every view but Modern draws it in the display colour. The bar or segments under the frequency, in the other three views, show the same reading.
 
 ## Memories
 

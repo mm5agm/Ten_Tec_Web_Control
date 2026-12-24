@@ -20,7 +20,8 @@ Then open http://localhost:5080, choose the Pegasus's COM port and press Connect
 Choose **SIM** to try the page without a radio. Settings are kept in
 `%LOCALAPPDATA%\MM5AGM\Ten-Tec Web Control\settings.json`.
 
-The **View** list at the top of the page picks one of three layouts: **Front panel**
+The **View** list at the top of the page picks one of four layouts: **Standard** (the
+one it opens with: the radio's display with buttons, sliders and a keypad), **Front panel**
 (looks like the radio), **Modern** (large buttons and sliders) and **Mixed** (the radio's
 display with modern controls). **Display** sets the colour of the radio's display.
 

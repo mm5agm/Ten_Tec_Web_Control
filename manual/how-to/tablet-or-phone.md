@@ -6,7 +6,7 @@ TTWC listens on your home network as well as on the PC it runs on, on port **508
 2. On the tablet or phone, open the browser and go to `http://192.168.1.20:5080` (with your PC's address).
 3. The first time TTWC runs, Windows may ask whether to allow it through the firewall. Allow it on **private** networks only.
 
-All three views fit a phone or tablet screen: the controls stack when the screen is narrow. Each device remembers its own view and colour.
+All four views fit a phone or tablet screen: the controls stack when the screen is narrow. Each device remembers its own view and colour.
 
 !!! warning "Home network only"
 

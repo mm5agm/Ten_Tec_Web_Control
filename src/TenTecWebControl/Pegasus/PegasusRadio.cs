@@ -31,6 +31,8 @@ public sealed class PegasusRadio : IDisposable
     IPegasusLink? _link;
     readonly Dictionary<string, Spot> _bandStack;
     List<Memory> _memories;
+    char _vfo = 'A';            // the VFO in use; its frequency, mode and filter are in _settings
+    Spot _otherVfo;             // the one not in use
     public const int MaxMemories = 100;
 
     public PegasusRadio(SettingsStore store, ILogger<PegasusRadio> log)
@@ -42,6 +44,10 @@ public sealed class PegasusRadio : IDisposable
         _port = saved.Port;
         _bandStack = new(saved.BandStack ?? []);
         _memories = (saved.Memories ?? []).Take(MaxMemories).ToList();
+        _vfo = saved.Vfo == "B" ? 'B' : 'A';
+        _otherVfo = saved.OtherVfo is Spot o
+            ? SpotOf((_settings with { FrequencyHz = o.FrequencyHz, Mode = o.Mode, FilterHz = o.FilterHz }).Normalised())
+            : SpotOf(_settings);
     }
 
     public object Snapshot()
@@ -59,6 +65,8 @@ public sealed class PegasusRadio : IDisposable
                 sLabel = _meter is int m2 ? PegasusProtocol.SLabel(m2) : "—",
                 keypadEntry = _keypadEntry,
                 settings = _settings,
+                vfo = _vfo.ToString(),
+                otherVfo = _otherVfo,
                 memories = _memories.ToArray(),
                 messages = _messages.ToArray(),
             };
@@ -86,7 +94,36 @@ public sealed class PegasusRadio : IDisposable
     void Save()
     {
         lock (_gate)
-            _store.SaveSoon(new AppSettings { Port = _port, Rx = _settings, BandStack = new(_bandStack), Memories = [.. _memories] });
+            _store.SaveSoon(new AppSettings { Port = _port, Rx = _settings, BandStack = new(_bandStack), Memories = [.. _memories],
+                Vfo = _vfo.ToString(), OtherVfo = _otherVfo });
+    }
+
+    static Spot SpotOf(RxSettings s) => new(s.FrequencyHz, s.Mode, s.FilterHz);
+
+    /// <summary>
+    /// Use VFO A or B. The Pegasus has one receiver and no VFOs, so the app keeps the other one's
+    /// frequency, mode and filter and tunes the receiver to it. Everything else (RIT, gains) is shared.
+    /// </summary>
+    public RxSettings? SelectVfo(string? name)
+    {
+        if (name is not ("A" or "B")) return null;
+        lock (_gate)
+        {
+            if (_vfo == name[0]) return _settings;
+            var next = _otherVfo;
+            _otherVfo = SpotOf(_settings);
+            _vfo = name[0];
+            return GoTo(next);
+        }
+    }
+
+    /// <summary>Copy the VFO in use to the other one.</summary>
+    public Spot CopyVfo()
+    {
+        Spot copy;
+        lock (_gate) copy = _otherVfo = SpotOf(_settings);
+        Save();
+        return copy;
     }
 
     RxSettings GoTo(Spot spot) => Update(s => s with { FrequencyHz = spot.FrequencyHz, Mode = spot.Mode, FilterHz = spot.FilterHz });
@@ -441,6 +478,8 @@ public sealed record AppSettings
     public RxSettings Rx { get; init; } = new();
     public Dictionary<string, Spot>? BandStack { get; init; }
     public List<Memory>? Memories { get; init; }
+    public string Vfo { get; init; } = "A";
+    public Spot? OtherVfo { get; init; }
 }
 
 /// <summary>Settings file in the user's local app data folder. Writes are delayed a second so a spinning knob doesn't hammer the disk.</summary>

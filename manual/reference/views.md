@@ -1,6 +1,20 @@
-# The three views
+# The views
 
-All three views drive the same radio with the same settings. Change view with the **View** list at the top of the page; see [Choose a view](../how-to/choose-a-view.md).
+All four views drive the same radio with the same settings. Change view with the **View** list at the top of the page; see [Choose a view](../how-to/choose-a-view.md).
+
+## Standard
+
+![The Standard view: an LCD-style frequency display with the S-meter dial beside it, VFO A and B, RIT and step buttons below, then cards for mode, filter and band, sliders and AGC, a number keypad, and memories](../pictures/view-standard.png)
+
+The parts of the other three views that people liked best, on one page. This is the view TTWC opens with the first time.
+
+- **LCD** with the VFO in use, mode, filter width, tuning step, indicators and frequency, and the **S-meter dial** beside it.
+- **A** and **B** show the two VFOs' frequencies and modes. Click one to use it. **Copy A to B** (or **Copy B to A**) copies the one in use to the other. See [VFO A and B](controls.md#vfo-a-and-b).
+- **RIT**, and the **Step** buttons with **‹** and **›** at each end to tune one step.
+- **Mode**, **Filter** and **Band** buttons, with every filter in the **More** list.
+- **Sliders** for volume, RF gain, squelch and noise blanker, and **AGC** and **DSP** buttons.
+- **Keypad**, the same as the Front panel's.
+- **Memories**.
 
 ## Front panel
 
@@ -34,11 +48,11 @@ Clean cards and sliders, in blue.
 
 ![Mixed view: the Modern layout with the LCD display from the Front panel in place of the plain frequency](../pictures/view-mixed.png)
 
-The Modern layout and sliders with the Front panel's LCD. The **‹** and **›** tune buttons sit at each end of the Step row. The chosen display colour also lights the buttons and sliders. This is the view TTWC opens with the first time.
+The Modern layout and sliders with the Front panel's LCD. The **‹** and **›** tune buttons sit at each end of the Step row. The chosen display colour also lights the buttons and sliders.
 
 ## Display colours
 
-Front panel and Mixed can show the LCD in Amber, Green, Blue, White or Red.
+Standard, Front panel and Mixed can show the LCD in Amber, Green, Blue, White or Red.
 
 ![The Front panel view with the green display](../pictures/view-panel-green.png)
 

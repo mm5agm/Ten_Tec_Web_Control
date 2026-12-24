@@ -18,7 +18,7 @@ The status next to the buttons shows what is happening:
 Once it says **Receiving**, TTWC has sent every setting to the radio and you can tune.
 
 5. **Tune.** Type a frequency in the display and press Enter, scroll the mouse wheel over the display, or press a band button.
-6. **Pick a look.** Use the **View** list at the top: Front panel, Modern or Mixed. See [The three views](../reference/views.md).
+6. **Pick a look.** Use the **View** list at the top: Standard, Front panel, Modern or Mixed. See [The views](../reference/views.md).
 
 !!! tip "No radio to hand?"
 
