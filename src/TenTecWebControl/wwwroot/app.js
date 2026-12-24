@@ -45,10 +45,12 @@ function setQuick(patch) {
   for (const k in patch) { state.settings[k] = patch[k]; touch(k); }
   Object.assign(quick, patch);
   render();
-  quickTimer ??= setTimeout(() => {
-    const p = quick; quick = {}; quickTimer = null;
-    post('/api/settings', p);
-  }, 80);
+  quickTimer ??= setTimeout(sendQuick, 80);
+}
+function sendQuick() {
+  clearTimeout(quickTimer);
+  const p = quick; quick = {}; quickTimer = null;
+  if (Object.keys(p).length) return post('/api/settings', p);
 }
 
 // Tuning steps from the wheel, knob or buttons are gathered and sent together.
@@ -56,12 +58,14 @@ let pendingSteps = 0, tuneTimer = null;
 function tune(steps) {
   pendingSteps += steps;
   if (tuneTimer) return;
-  tuneTimer = setTimeout(async () => {
-    const n = pendingSteps; pendingSteps = 0; tuneTimer = null;
-    if (!n) return;
-    const r = await post('/api/tune', { steps: n });
-    if (r && state) { adopt(await r.json(), ['frequencyHz']); render(); }
-  }, 60);
+  tuneTimer = setTimeout(sendTune, 60);
+}
+async function sendTune() {
+  clearTimeout(tuneTimer);
+  const n = pendingSteps; pendingSteps = 0; tuneTimer = null;
+  if (!n) return;
+  const r = await post('/api/tune', { steps: n });
+  if (r && state) { adopt(await r.json(), ['frequencyHz']); render(); }
 }
 
 // Mouse wheel over one digit of the frequency changes that digit (like YWC).
@@ -104,10 +108,10 @@ function parseFreq(text) {
 
 // Range of each knob or slider, and how its value is shown.
 const LEVELS = {
-  volume: { max: 100, text: v => v + '%' },
-  rfGain: { max: 100, text: v => v + '%' },
-  squelch: { max: 19, text: v => v === 0 ? 'off' : 'S' + v },
-  noiseBlanker: { max: 7, text: v => v === 0 ? 'off' : String(v) },
+  volume: { max: LEVEL_MAX.volume, text: v => v + '%' },
+  rfGain: { max: LEVEL_MAX.rfGain, text: v => v + '%' },
+  squelch: { max: LEVEL_MAX.squelch, text: v => v === 0 ? 'off' : 'S' + v },
+  noiseBlanker: { max: LEVEL_MAX.noiseBlanker, text: v => v === 0 ? 'off' : String(v) },
 };
 
 function setLevel(key, v) {
@@ -129,6 +133,18 @@ async function pickBand(name) {
   delete quick.frequencyHz;
   const r = await post('/api/band', { name });
   if (r && state) { state.settings = await r.json(); render(); }
+}
+
+// ---- VFO A and B ----
+// Anything still waiting to be sent belongs to the VFO being left, so it goes first.
+let vfoChanges = 0;                 // so poll() can drop a reply that is older than the change
+async function changeVfo(url, body) {
+  await sendQuick();
+  await sendTune();
+  if (!await post(url, body)) return;
+  vfoChanges++;
+  state = await (await fetch('/api/state')).json();
+  render();
 }
 
 // ---- Memories ----
@@ -209,6 +225,8 @@ view.addEventListener('click', e => {
   else if (d.ritMove) moveRit(+d.ritMove);
   else if ('ritClear' in d) setQuick({ ritHz: 0 });
   else if (d.key) pressKey(d.key);
+  else if (d.vfo) changeVfo('/api/vfo', { name: d.vfo });
+  else if ('vfoCopy' in d) changeVfo('/api/vfo/copy');
   else if ('memSave' in d) saveMemory();
   else if (d.memRecall) recallMemory(+d.memRecall);
   else if (d.memRename) renameMemory(+d.memRename);
@@ -304,13 +322,13 @@ function drawKnob() {
 // ---- Choosing a view and a display colour; kept in this browser ----
 
 function showView(name) {
-  if (!VIEWS[name]) name = 'mixed';
+  if (!VIEWS[name]) name = 'standard';
   document.body.dataset.view = name;
   $('viewPick').value = name;
   view.innerHTML = VIEWS[name].html();
   view.querySelectorAll('[data-segs]').forEach(el => { el.innerHTML = '<i></i>'.repeat(15); });
   $('colours').hidden = !VIEWS[name].lcd;
-  store.put('view', name);
+  store.put('layout', name);
   if (state) render();
 }
 
@@ -379,6 +397,11 @@ function render() {
     agcTag: 'AGC-' + agcName[0], agcLong: 'AGC ' + agcName.toUpperCase(),
     entry: entry ? entry + '_' : state.keypadEntry ? '302: ' + state.keypadEntry : 'MHz',
   };
+  const other = state.otherVfo;
+  shows.vfo = state.vfo;
+  shows['vfo' + state.vfo] = `${formatMHz(s.frequencyHz)} ${s.mode}`;
+  shows['vfo' + (state.vfo === 'A' ? 'B' : 'A')] = `${formatMHz(other.frequencyHz)} ${other.mode}`;
+  shows.vfoCopy = state.vfo === 'A' ? 'Copy A to B' : 'Copy B to A';
   for (const k in LEVELS) shows[k] = LEVELS[k].text(s[k]);
   view.querySelectorAll('[data-show]').forEach(el => { const v = shows[el.dataset.show]; if (v !== undefined && el.textContent !== String(v)) el.textContent = v; });
 
@@ -392,6 +415,7 @@ function render() {
   });
 
   const on = (sel, test) => view.querySelectorAll(sel).forEach(b => b.classList.toggle('active', test(b.dataset)));
+  on('[data-vfo]', d => d.vfo === state.vfo);
   on('[data-mode]', d => d.mode === s.mode);
   on('[data-step]', d => +d.step === s.stepHz);
   on('[data-filter]', d => +d.filter === s.filterHz);
@@ -436,11 +460,15 @@ function render() {
 
 async function poll() {
   try {
-    const was = state;
-    state = await (await fetch('/api/state')).json();
-    // Keep values the user has just changed until the app has caught up.
-    if (was) { const s = state.settings; state.settings = was.settings; adopt(s); }
-    render();
+    const changes = vfoChanges;
+    const now = await (await fetch('/api/state')).json();
+    if (changes === vfoChanges) {
+      // Keep values the user has just changed until the app has caught up.
+      const was = state;
+      state = now;
+      if (was) { const s = state.settings; state.settings = was.settings; adopt(s); }
+      render();
+    }
   } catch {
     $('stage').textContent = 'The app is not running';
     $('stage').className = 'stage Error';
@@ -448,12 +476,13 @@ async function poll() {
   setTimeout(poll, 300);
 }
 
-// A view can also be chosen in the address: /?view=panel, modern or mixed.
+// A view can also be chosen in the address: /?view=standard, panel, modern or mixed.
+// The choice is kept as "layout"; up to v0.1.0-pre5 it was "view", so everyone sees Standard once.
 buildHeader();
 showColour(store.get('colour', 'Amber'));
 fetch('/api/bands').then(r => r.json()).catch(() => []).then(bands => {
   BANDS = bands.map(b => [b.name, b.startHz, b.mode, b.lowHz, b.highHz]);
-  showView(new URLSearchParams(location.search).get('view') || store.get('view', 'mixed'));
+  showView(new URLSearchParams(location.search).get('view') || store.get('layout', 'standard'));
 });
 fetch('/api/version').then(r => r.text()).then(v => { $('version').textContent = v.replace(/"/g, ''); });
 fetch('/api/state').then(r => r.json()).then(s => { state = s; render(); return loadPorts(); }).then(poll);

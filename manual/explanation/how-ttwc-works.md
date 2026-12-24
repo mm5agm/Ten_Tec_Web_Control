@@ -17,4 +17,4 @@ When you press Connect, TTWC asks the radio to restart. If the radio comes up in
 
 ## Views are only looks
 
-Front panel, Modern and Mixed are three layouts of the same page. They send the same commands, so switching view never changes anything on the radio. The view you choose is kept by your browser, not by TTWC.
+Standard, Front panel, Modern and Mixed are four layouts of the same page. They send the same commands, so switching view never changes anything on the radio. The view you choose is kept by your browser, not by TTWC.

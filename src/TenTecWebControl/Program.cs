@@ -54,6 +54,11 @@ api.MapGet("/bands", () => Bands.All);
 api.MapPost("/band", (PegasusRadio radio, BandRequest req) =>
     radio.PickBand(req.Name ?? "") is RxSettings s ? Results.Ok(s) : Results.BadRequest("No such band"));
 
+// VFO A and B, kept by the app: the Pegasus has one receiver and no VFOs of its own.
+api.MapPost("/vfo", (PegasusRadio radio, VfoRequest req) =>
+    radio.SelectVfo(req.Name) is RxSettings s ? Results.Ok(s) : Results.BadRequest("The VFO is A or B"));
+api.MapPost("/vfo/copy", (PegasusRadio radio) => radio.CopyVfo());
+
 // Memories: the Pegasus has none, so the app keeps them in its settings file.
 api.MapGet("/memories", (PegasusRadio radio) => radio.Memories);
 api.MapPost("/memories", (PegasusRadio radio, MemoryRequest req) =>
@@ -90,6 +95,7 @@ app.Run();
 record ConnectRequest(string Port);
 record TuneRequest(int Steps);
 record BandRequest(string? Name);
+record VfoRequest(string? Name);
 record MemoryRequest(string? Name);
 record SettingsPatch(int? FrequencyHz, string? Mode, int? FilterHz, int? Volume, int? RfGain, int? Agc,
     bool? NoiseReduction, bool? AutoNotch, int? NoiseBlanker, bool? Attenuator, int? Squelch, int? StepHz,

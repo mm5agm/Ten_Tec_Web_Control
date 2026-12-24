@@ -8,7 +8,7 @@ Ten-Tec Web Control (**TTWC**) puts a Ten-Tec Pegasus (Model 550) in a web brows
 
     It has been tested with the built-in simulated radio. It has **not yet been tried on a real Pegasus**.
 
-![The Mixed view: an LCD-style frequency display above mode, filter and band buttons, with volume, RF gain, squelch and noise blanker sliders on the right](pictures/view-mixed.png)
+![The Standard view: an LCD-style frequency display with the S-meter dial beside it, VFO A and B, RIT and step buttons below, then cards for mode, filter and band, sliders and AGC, a number keypad, and memories](pictures/view-standard.png)
 
 ## Where to start
 
@@ -34,7 +34,7 @@ Ten-Tec Web Control (**TTWC**) puts a Ten-Tec Pegasus (Model 550) in a web brows
 
     ---
 
-    The three views and every control.
+    The four views and every control.
 
     [Reference](reference/index.md)
 

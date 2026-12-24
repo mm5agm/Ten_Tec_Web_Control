@@ -20,7 +20,7 @@ The Pegasus is a "black box" receiver and transmitter with no knobs or display. 
 - Band buttons for 160 m to 10 m
 - Volume, RF gain, squelch, noise blanker, AGC (slow, medium, fast), noise reduction, auto notch and attenuator
 - The Model 302 keypad and knob, if you have one: its entries show on the page
-- **Three looks**, chosen from the **View** list: Front panel, Modern and Mixed. See [The three views](../reference/views.md)
+- **Four looks**, chosen from the **View** list: Standard, Front panel, Modern and Mixed. See [The views](../reference/views.md)
 
 ## What it does not do yet
 

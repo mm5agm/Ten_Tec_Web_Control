@@ -1,4 +1,4 @@
-// Ten-Tec Web Control: the three page layouts ("views"), as HTML templates.
+// Ten-Tec Web Control: the page layouts ("views"), as HTML templates.
 // They hold no logic. app.js finds the controls by their data- attributes,
 // so every view drives the radio the same way:
 //   data-mode, data-band, data-step, data-filter, data-agc   pick a value
@@ -6,6 +6,7 @@
 //   data-tune="-1|1"        tune by steps      data-wheel     mouse wheel tunes
 //   data-rit-move="-1|1", data-rit-clear, data-rit-wheel     the RIT offset
 //   data-knob / data-slider = a setting name   data-show      text filled in
+//   data-vfo="A|B", data-vfo-copy      VFO A and B
 //   data-dial      the S-meter dial              data-mem-*     the memory list
 'use strict';
 
@@ -13,15 +14,16 @@ const MODES = ['LSB', 'USB', 'CW', 'AM', 'FM'];
 // The Pegasus's filters (guide table 3), widest first.
 const FILTERS = [8000, 6000, 5700, 5400, 5100, 4800, 4500, 4200, 3900, 3600, 3300, 3000, 2850, 2700, 2550, 2400,
   2250, 2100, 1950, 1800, 1650, 1500, 1350, 1200, 1050, 900, 750, 675, 600, 525, 450, 375, 330, 300];
-// The quick filter buttons in Modern and Mixed. Every width is still in the "More" list.
+// The quick filter buttons. Every width is still in the "More" list.
 const QUICK_FILTERS = { LSB: [1800, 2100, 2400, 2700], USB: [1800, 2100, 2400, 2700], CW: [300, 525, 750, 1200],
   AM: [4200, 5100, 6000, 8000], FM: [6000, 8000] };
 const STEPS = [10, 50, 100, 500, 1000, 2500, 5000, 10000];
 // Band buttons: name, start frequency, mode, band edges (for lighting the button).
 // Filled from the app (/api/bands, Bands.cs) before a view is drawn.
 let BANDS = [];
+const LEVEL_MAX = { volume: 100, rfGain: 100, squelch: 19, noiseBlanker: 7 };
 const AGCS = [[1, 'Slow'], [2, 'Med'], [3, 'Fast']];
-// Display colours for the LCD (Front panel and Mixed).
+// Display colours for the LCD (every view but Modern).
 const COLOURS = {
   Amber: { bg: '#e2a03a', ink: '#2a1802', hot: '#7a1d06', accent: '#f0a830' },
   Green: { bg: '#9fd86b', ink: '#142a06', hot: '#6b0f0f', accent: '#7fd65a' },
@@ -33,11 +35,12 @@ const COLOURS = {
 const stepText = s => s >= 1000 ? (s / 1000) + ' kHz' : s + ' Hz';
 const filterText = w => w >= 1000 ? (w / 1000) + 'k' : String(w);
 
-// The amber (or chosen colour) display used by Front panel and Mixed.
-function lcdHtml() {
+// The amber (or chosen colour) display. Standard leaves out its bar meter, because the dial is beside it.
+function lcdHtml(withMeter = true) {
   return `
   <div class="lcd" data-wheel>
     <div class="lcd-top">
+      <span>VFO <span data-show="vfo"></span></span>
       <span class="lcd-mode" data-show="mode"></span>
       <span>BW <span data-show="filter"></span></span>
       <span>STEP <span data-show="step"></span></span>
@@ -53,11 +56,11 @@ function lcdHtml() {
       <input class="freq" data-freq inputmode="decimal" spellcheck="false" aria-label="Frequency"
         title="Type a frequency in MHz or kHz, then Enter. Scroll the mouse wheel over the display to tune.">
       <span class="lcd-unit">MHz</span>
-    </div>
+    </div>${withMeter ? `
     <div class="lcd-meter" title="S-meter">
       <div class="segs" data-segs></div>
       <div class="scale"><span>S 1</span><span>3</span><span>5</span><span>7</span><span>9</span><span>+20</span><span>+40</span><span>+60 dB</span></div>
-    </div>
+    </div>` : ''}
   </div>`;
 }
 
@@ -136,9 +139,74 @@ function knobHtml(key, label, help) {
   </div>`;
 }
 
+const KEYPAD = ['F1', 'F2', 'CLR', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'ENT'];
+const keypadHtml = () => `
+      <div class="lcd-small" data-show="entry"></div>
+      <div class="keys">${KEYPAD.map(k => `<button class="key${k.length > 1 ? ' fn' : ''}${k === 'ENT' ? ' ent' : ''}" data-key="${k}">${k}</button>`).join('')}</div>
+      <span class="pa-help">Type MHz, then ENT. F1 changes the step, F2 the mode. The same keys as the 302 keypad.</span>`;
+
+const chip = (attr, value, label) => `<button class="chip" ${attr}="${value}">${label}</button>`;
+const slider = (key, label) => `
+    <label class="slide"><span class="slide-top"><span>${label}</span><span class="dim" data-show="${key}"></span></span>
+      <input type="range" min="0" max="${LEVEL_MAX[key]}" data-slider="${key}"></label>`;
+const modeAndFilterHtml = () => `
+          <span class="cap">MODE</span>
+          <div class="chips">${MODES.map(m => chip('data-mode', m, m)).join('')}</div>
+          <span class="cap">FILTER</span>
+          <div class="chips" data-quickfilters></div>
+          <label class="more dim">More <select data-filter-list aria-label="Filter width">
+            ${FILTERS.map(f => `<option value="${f}">${f} Hz</option>`).join('')}</select></label>`;
+const bandsHtml = () => `
+          <span class="cap">BAND</span>
+          <div class="chips bands">${BANDS.map(b => chip('data-band', b[0], b[0] + ' m')).join('')}</div>`;
+const slidersHtml = () => `
+        <span class="cap">AUDIO AND GAIN</span>
+        ${slider('volume', 'Volume')}
+        ${slider('rfGain', 'RF gain')}
+        ${slider('squelch', 'Squelch')}
+        ${slider('noiseBlanker', 'Noise blanker')}`;
+const agcAndDspHtml = () => `
+        <span class="cap">AGC</span>
+        <div class="chips">${AGCS.map(a => chip('data-agc', a[0], a[1])).join('')}</div>
+        <span class="cap">DSP</span>
+        <div class="chips">
+          ${chip('data-toggle', 'noiseReduction', 'NR')}
+          ${chip('data-toggle', 'autoNotch', 'Notch')}
+          ${chip('data-toggle', 'attenuator', 'ATT')}
+        </div>`;
+const stepsHtml = () => STEPS.map(s => chip('data-step', s, stepText(s))).join('');
+const lcdStepRow = () => `
+      <div class="step-row">
+        <button class="sq" data-tune="-1" aria-label="Tune down one step" title="Tune down one step">‹</button>
+        <span class="dim">Step</span>${stepsHtml()}
+        <button class="sq" data-tune="1" aria-label="Tune up one step" title="Tune up one step">›</button>
+      </div>`;
+
+// The default: the parts of the other three that people liked. LCD with the S-meter dial beside it,
+// VFO A and B, buttons, sliders, the number keypad and the memories. No knobs.
+function standardView() {
+  const vfo = n => `<button class="chip vfo" data-vfo="${n}" title="Use VFO ${n}"><b>${n}</b><span data-show="vfo${n}"></span></button>`;
+  return `
+  <div class="std">
+    <section class="card std-top">
+      <div class="std-display">${lcdHtml(false)}${dialHtml()}</div>
+      <div class="std-row">
+        <div class="vfos">${vfo('A')}${vfo('B')}
+          <button class="chip" data-vfo-copy title="Copy the VFO in use to the other one"><span data-show="vfoCopy"></span></button></div>
+        ${ritHtml(chip('data-toggle', 'rit', 'RIT'))}
+      </div>${lcdStepRow()}
+    </section>
+    <div class="std-cards">
+      <section class="card">${modeAndFilterHtml()}${bandsHtml()}</section>
+      <section class="card">${slidersHtml()}${agcAndDspHtml()}</section>
+      <section class="card std-keys"><span class="cap">KEYPAD</span>${keypadHtml()}</section>
+      <section class="card">${memoriesHtml()}</section>
+    </div>
+  </div>`;
+}
+
 // A: like the front of a radio. LCD, lit buttons, a tuning knob, small knobs, a keypad.
 function panelView() {
-  const keys = ['F1', 'F2', 'CLR', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'ENT'];
   const knobHelp = 'click the left half to turn it down, the right half to turn it up, or use the mouse wheel';
   return `
   <div class="pa">
@@ -181,10 +249,7 @@ function panelView() {
 
     <div class="pa-right">
       ${dialHtml()}
-      <span class="pa-cap">KEYPAD</span>
-      <div class="lcd-small" data-show="entry"></div>
-      <div class="keys">${keys.map(k => `<button class="key${k.length > 1 ? ' fn' : ''}${k === 'ENT' ? ' ent' : ''}" data-key="${k}">${k}</button>`).join('')}</div>
-      <span class="pa-help">Type MHz, then ENT. F1 changes the step, F2 the mode. The same keys as the 302 keypad.</span>
+      <span class="pa-cap">KEYPAD</span>${keypadHtml()}
     </div>
 
     <div class="pa-mem">${memoriesHtml()}</div>
@@ -193,18 +258,8 @@ function panelView() {
 
 // B (modern) and C (mixed): cards and sliders. Mixed swaps B's plain frequency for the LCD.
 function cardsView(withLcd) {
-  const chip = (attr, value, label) => `<button class="chip" ${attr}="${value}">${label}</button>`;
-  const slider = (key, label, max) => `
-    <label class="slide"><span class="slide-top"><span>${label}</span><span class="dim" data-show="${key}"></span></span>
-      <input type="range" min="0" max="${max}" data-slider="${key}"></label>`;
-  const steps = STEPS.map(s => chip('data-step', s, stepText(s))).join('');
   const display = withLcd ? `
-      ${lcdHtml()}
-      <div class="step-row">
-        <button class="sq" data-tune="-1" aria-label="Tune down one step" title="Tune down one step">‹</button>
-        <span class="dim">Step</span>${steps}
-        <button class="sq" data-tune="1" aria-label="Tune up one step" title="Tune up one step">›</button>
-      </div>` : `
+      ${lcdHtml()}${lcdStepRow()}` : `
       <div class="big-row">
         <button class="sq big" data-tune="-1" aria-label="Tune down one step" title="Tune down one step">‹</button>
         <span class="big-freq" data-wheel>
@@ -219,51 +274,27 @@ function cardsView(withLcd) {
         <div class="sbar"><div class="sbar-fill" data-bar></div></div>
         <span class="dim"><span data-show="mode"></span> · <span data-show="filter"></span> Hz</span>
       </div>
-      <div class="step-row"><span class="dim">Step</span>${steps}</div>`;
+      <div class="step-row"><span class="dim">Step</span>${stepsHtml()}</div>`;
   return `
   <div class="cards">
     <div class="cards-main">
       <section class="card">${display}${ritHtml(chip('data-toggle', 'rit', 'RIT'))}</section>
       <div class="cards-row">
-        <section class="card fixed">
-          <span class="cap">MODE</span>
-          <div class="chips">${MODES.map(m => chip('data-mode', m, m)).join('')}</div>
-          <span class="cap">FILTER</span>
-          <div class="chips" data-quickfilters></div>
-          <label class="more dim">More <select data-filter-list aria-label="Filter width">
-            ${FILTERS.map(f => `<option value="${f}">${f} Hz</option>`).join('')}</select></label>
-        </section>
-        <section class="card grow">
-          <span class="cap">BAND</span>
-          <div class="chips bands">${BANDS.map(b => chip('data-band', b[0], b[0] + ' m')).join('')}</div>
-        </section>
+        <section class="card fixed">${modeAndFilterHtml()}</section>
+        <section class="card grow">${bandsHtml()}</section>
       </div>
     </div>
     <aside class="cards-side">
       <section class="card">${dialHtml()}</section>
-      <section class="card">
-        <span class="cap">AUDIO AND GAIN</span>
-        ${slider('volume', 'Volume', 100)}
-        ${slider('rfGain', 'RF gain', 100)}
-        ${slider('squelch', 'Squelch', 19)}
-        ${slider('noiseBlanker', 'Noise blanker', 7)}
-      </section>
-      <section class="card">
-        <span class="cap">AGC</span>
-        <div class="chips">${AGCS.map(a => chip('data-agc', a[0], a[1])).join('')}</div>
-        <span class="cap">DSP</span>
-        <div class="chips">
-          ${chip('data-toggle', 'noiseReduction', 'NR')}
-          ${chip('data-toggle', 'autoNotch', 'Notch')}
-          ${chip('data-toggle', 'attenuator', 'ATT')}
-        </div>
-      </section>
+      <section class="card">${slidersHtml()}</section>
+      <section class="card">${agcAndDspHtml()}</section>
       <section class="card">${memoriesHtml()}</section>
     </aside>
   </div>`;
 }
 
 const VIEWS = {
+  standard: { name: 'Standard', lcd: true, html: standardView },
   panel: { name: 'Front panel', lcd: true, html: panelView },
   modern: { name: 'Modern', lcd: false, html: () => cardsView(false) },
   mixed: { name: 'Mixed', lcd: true, html: () => cardsView(true) },
