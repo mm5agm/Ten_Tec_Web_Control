@@ -42,6 +42,19 @@ a { color: var(--accent); }
 .stage.Error { color: #ff7b6b; }
 .stage.Starting, .stage.Monitor { color: #f0a830; }
 
+/* ---- Transmit strip, under the header in every view ---- */
+.tx { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 8px 20px; font-size: 14px; background: #0c141d; border-bottom: 1px solid var(--card-edge); }
+.tx label { display: flex; gap: 6px; align-items: center; color: var(--dim); }
+.tx input[type="range"] { width: 110px; accent-color: var(--accent); }
+.tx output { min-width: 3.2em; color: var(--text); }
+.tx-state { min-width: 17em; }
+.tx-stop { font-weight: 700; border-color: #ff7b6b; color: #ff7b6b; }
+.tx.unlocked .tx-state { color: #f0a830; }
+.tx.keyed { background: #a01616; }
+.tx.keyed .tx-state, .tx.keyed label, .tx.keyed .dim { color: #fff; }
+.tx.keyed .tx-state { font-weight: 700; }
+.tx.keyed .tx-stop { background: #fff; color: #a01616; }
+
 .view { padding: 20px; max-width: 1360px; margin: 0 auto; }
 .view.offline .lcd, .view.offline .big-row, .view.offline .meter-row { opacity: .6; }
 

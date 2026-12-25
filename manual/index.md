@@ -2,11 +2,11 @@
 
 Ten-Tec Web Control (**TTWC**) puts a Ten-Tec Pegasus (Model 550) in a web browser. The Pegasus has no front panel of its own, so TTWC gives it one: a frequency display, S-meter, mode, filter and band buttons, and the receive controls, on the shack PC, a tablet or a second monitor. It is free and open source, a sister project to [Yaesu Web Control](https://mm5agm.co.uk/Yaesu_Web_Control/) and [Icom Web Control](https://mm5agm.co.uk/Icom_Web_Control/).
 
-!!! warning "Early test version: receive only"
+!!! warning "Early test version"
 
-    TTWC is at **stage 1**. It controls receive only and **never sends a transmit command**: the code that talks to the radio refuses anything that could key it. Transmit will come later, tested by a Pegasus owner.
+    TTWC has been tested with its built-in simulated radio only. It has **not yet been tried on a real Pegasus**.
 
-    It has been tested with the built-in simulated radio. It has **not yet been tried on a real Pegasus**.
+    It receives, and WSJT-X can transmit through it once you press **Unlock transmit**. Transmit is locked every time TTWC starts. Use a dummy load for your first transmissions: see [Use WSJT-X](how-to/wsjt-x.md).
 
 ![The Standard view: an LCD-style frequency display with the S-meter dial beside it, VFO A and B, RIT and step buttons below, then cards for mode, filter and band, sliders and AGC, a number keypad, and memories](pictures/view-standard.png)
 

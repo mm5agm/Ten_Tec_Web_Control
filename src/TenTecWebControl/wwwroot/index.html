@@ -9,7 +9,7 @@
 </head>
 <body data-view="standard" data-colour="Amber">
 <header class="bar">
-  <span class="brand">Ten-Tec Web Control <small>Pegasus 550 · receive only · <span id="version"></span></small></span>
+  <span class="brand">Ten-Tec Web Control <small>Pegasus 550 · <span id="version"></span></small></span>
   <span class="tools">
     <label class="pick">View
       <select id="viewPick" title="Choose how the page looks">
@@ -29,6 +29,16 @@
     <span id="stage" class="stage">Not connected</span>
   </span>
 </header>
+
+<section id="txStrip" class="tx" aria-label="Transmit and WSJT-X">
+  <button id="txUnlock" title="Let WSJT-X or another program on the CAT port key the radio">Unlock transmit</button>
+  <button id="txStop" class="tx-stop" title="Stop transmitting now, and lock transmit">STOP</button>
+  <span id="txState" class="tx-state" role="status">Transmit locked</span>
+  <label title="The radio's own power setting, not watts">Power <input id="txPower" type="range" min="0" max="100"><output id="txPowerText"></output></label>
+  <label title="Level of the audio from the ACCESSORY socket">Audio in <input id="txAudio" type="range" min="0" max="15"><output id="txAudioText"></output></label>
+  <span id="catState" class="dim"></span>
+  <label title="Off: only programs on the PC running this app can use the CAT port"><input id="catNetwork" type="checkbox"> Allow programs on other PCs</label>
+</section>
 
 <main id="view" class="view"></main>
 

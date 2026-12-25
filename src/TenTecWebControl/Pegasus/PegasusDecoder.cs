@@ -43,8 +43,9 @@ public sealed partial class PegasusDecoder
                 // Not the expected shape: fall through and treat it as a text line.
             }
 
-            // A transmit report ('T' + two bytes + CR) must never happen in stage 1.
-            if (first == (byte)'T' && _buf.Count >= 4 && _buf[3] == 0x0D)
+            // A transmit report: 'T', forward watts, reflected watts, CR. 13 W is a CR byte, so wait for all four.
+            if (first == (byte)'T' && _buf.Count < 4) break;
+            if (first == (byte)'T' && _buf[3] == 0x0D)
             {
                 events.Add(new(PegasusEventKind.TransmitReport, _buf[1], _buf[2]));
                 _buf.RemoveRange(0, 4);
@@ -79,6 +80,8 @@ public sealed partial class PegasusDecoder
         var v = VersionReport().Match(text);
         if (v.Success) return new(PegasusEventKind.Version, Text: v.Value.Trim());
         if (text == "Z") return new(PegasusEventKind.Rejected);
+        if (TransmitReport().IsMatch(text))     // Rick's program also accepts this form: four hex digits
+            return new(PegasusEventKind.TransmitReport, int.Parse(text.AsSpan(1, 2), NumberStyles.HexNumber), int.Parse(text.AsSpan(3), NumberStyles.HexNumber));
         if (text.StartsWith('T')) return new(PegasusEventKind.TransmitReport, Text: Printable(line));
         return new(PegasusEventKind.Unknown, Text: Printable(line));
     }
@@ -93,6 +96,9 @@ public sealed partial class PegasusDecoder
 
     [GeneratedRegex("^S[0-9A-Fa-f]{4}$")]
     private static partial Regex SignalReport();
+
+    [GeneratedRegex("^T[0-9A-Fa-f]{4}$")]
+    private static partial Regex TransmitReport();
 
     [GeneratedRegex(@"VER\s*[0-9]+")]
     private static partial Regex VersionReport();

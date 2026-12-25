@@ -6,12 +6,12 @@ Ten-Tec Web Control (**TTWC**) is a web-based control panel for Ten-Tec radios. 
 
 | Model | Status |
 |-------|--------|
-| Pegasus (Model 550) | Receive only. Tested with the simulated radio; not yet tried on a real radio |
+| Pegasus (Model 550) | Receive, and transmit from WSJT-X. Tested with the simulated radio; not yet tried on a real radio |
 | Jupiter (Model 538) | Planned, later |
 
 The Pegasus is a "black box" receiver and transmitter with no knobs or display. Everything about it is set by the computer, and it forgets all of it when it restarts. TTWC keeps every setting and sends them all again whenever the radio starts up. See [How TTWC works](../explanation/how-ttwc-works.md).
 
-## What it does (stage 1)
+## What it does
 
 - Large frequency display, typed entry, mouse-wheel tuning and a tuning knob you can drag round
 - S-meter
@@ -20,12 +20,14 @@ The Pegasus is a "black box" receiver and transmitter with no knobs or display. 
 - Band buttons for 160 m to 10 m
 - Volume, RF gain, squelch, noise blanker, AGC (slow, medium, fast), noise reduction, auto notch and attenuator
 - The Model 302 keypad and knob, if you have one: its entries show on the page
+- VFO A and B, RIT, and up to 100 memories
+- WSJT-X and loggers can control it, and WSJT-X can transmit once you unlock it. See [Use WSJT-X](../how-to/wsjt-x.md)
 - **Four looks**, chosen from the **View** list: Standard, Front panel, Modern and Mixed. See [The views](../reference/views.md)
 
 ## What it does not do yet
 
-- Transmit, of any kind
-- Memories, DX spots, logging, or links to programs such as WSJT-X
+- Transmit voice, CW or FM
+- DX spots, logging, or showing WSJT-X's decodes
 - Mac, Linux or Docker builds: Windows only for now
 
 ## No internet needed
