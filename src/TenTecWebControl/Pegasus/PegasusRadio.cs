@@ -7,7 +7,8 @@ public enum LinkStage { Disconnected, Starting, Monitor, Radio, Error }
 /// <summary>
 /// Runs the Pegasus: the start-up sequence from the guide (figure 2), the S-meter
 /// poll (which also keeps the radio's keep-alive timer happy), sending setting changes,
-/// and sending everything again when the radio restarts. Receive only.
+/// and sending everything again when the radio restarts. It transmits only while a program
+/// on the CAT port holds PTT, and only after the operator has unlocked transmit on the page.
 /// </summary>
 public sealed class PegasusRadio : IDisposable
 {
@@ -35,12 +36,30 @@ public sealed class PegasusRadio : IDisposable
     Spot _otherVfo;             // the one not in use
     public const int MaxMemories = 100;
 
+    // Transmit. The other threads only ask; the radio loop does the keying, so one thread owns the link.
+    /// <summary>The longest the app lets one transmission last.</summary>
+    public static readonly TimeSpan TransmitLimit = TimeSpan.FromSeconds(180);
+    /// <summary>Shorter for the tests.</summary>
+    public TimeSpan TransmitLimitInUse { get; init; } = TransmitLimit;
+    TxSettings _tx;
+    bool _unlocked;
+    string? _keyOwner;          // who is asking for PTT; null = receive
+    string? _keyRefused;        // why the loop turned that down
+    bool _keyed;                // the loop has keyed the radio
+    DateTime _keyedAt;
+    int? _splitHz;              // transmit here instead of on the dial frequency
+    int _forward, _reflected;   // watts, from the radio
+
+    /// <summary>What the CAT port is doing, for the page. Set by RigctldServer.</summary>
+    public object? CatStatus { get; set; }
+
     public PegasusRadio(SettingsStore store, ILogger<PegasusRadio> log)
     {
         _store = store;
         _log = log;
         var saved = store.Load();
         _settings = saved.Rx.Normalised();
+        _tx = (saved.Tx ?? new()).Normalised();
         _port = saved.Port;
         _bandStack = new(saved.BandStack ?? []);
         _memories = (saved.Memories ?? []).Take(MaxMemories).ToList();
@@ -68,6 +87,19 @@ public sealed class PegasusRadio : IDisposable
                 vfo = _vfo.ToString(),
                 otherVfo = _otherVfo,
                 memories = _memories.ToArray(),
+                transmit = new
+                {
+                    unlocked = _unlocked,
+                    keyed = _keyed,
+                    seconds = _keyed ? (int)(DateTime.UtcNow - _keyedAt).TotalSeconds : 0,
+                    forward = _forward,
+                    reflected = _reflected,
+                    frequencyHz = _splitHz ?? _settings.FrequencyHz,
+                    split = _splitHz is not null,
+                    blocked = PegasusTransmit.WhyNot(_splitHz ?? _settings.FrequencyHz, _settings.FrequencyHz, _settings.Mode),
+                    settings = _tx,
+                },
+                cat = CatStatus,
                 messages = _messages.ToArray(),
             };
         }
@@ -95,7 +127,7 @@ public sealed class PegasusRadio : IDisposable
     {
         lock (_gate)
             _store.SaveSoon(new AppSettings { Port = _port, Rx = _settings, BandStack = new(_bandStack), Memories = [.. _memories],
-                Vfo = _vfo.ToString(), OtherVfo = _otherVfo });
+                Vfo = _vfo.ToString(), OtherVfo = _otherVfo, Tx = _tx });
     }
 
     static Spot SpotOf(RxSettings s) => new(s.FrequencyHz, s.Mode, s.FilterHz);
@@ -197,6 +229,98 @@ public sealed class PegasusRadio : IDisposable
         ? s with { Mode = mode, FilterHz = PegasusProtocol.DefaultFilter[mode] }
         : s);
 
+    // ---- Transmit ----
+
+    public TxSettings Transmit { get { lock (_gate) return _tx; } }
+    public bool Transmitting { get { lock (_gate) return _keyed; } }
+    public Spot OtherVfo { get { lock (_gate) return _otherVfo; } }
+    public double? SUnits { get { lock (_gate) return _meter is int m ? PegasusProtocol.SUnits(m) : null; } }
+
+    public TxSettings UpdateTransmit(Func<TxSettings, TxSettings> change)
+    {
+        TxSettings next;
+        lock (_gate) next = _tx = change(_tx).Normalised();
+        Save();
+        return next;
+    }
+
+    /// <summary>Transmit on another frequency than the dial's; null for the dial frequency.</summary>
+    public int? SplitHz
+    {
+        get { lock (_gate) return _splitHz; }
+        set { lock (_gate) _splitHz = value; }
+    }
+
+    /// <summary>Let programs key the radio. Returns why not, or null when done. Never remembered between runs.</summary>
+    public string? Unlock()
+    {
+        lock (_gate)
+        {
+            if (_stage != LinkStage.Radio) return "Connect to the radio first";
+            if (_unlocked) return null;
+            _unlocked = true;
+        }
+        Note("Transmit unlocked: WSJT-X may now key the radio");
+        return null;
+    }
+
+    /// <summary>Stop transmitting at once and refuse any more until unlocked again.</summary>
+    public void Lock(string why)
+    {
+        lock (_gate)
+        {
+            _keyOwner = null;
+            if (!_unlocked) return;
+            _unlocked = false;
+        }
+        Note("Transmit locked: " + why);
+    }
+
+    /// <summary>PTT on. Waits until the radio has been keyed; returns why not, or null when it is transmitting.</summary>
+    public string? Key(string owner)
+    {
+        string? why;
+        lock (_gate)
+        {
+            why = _stage != LinkStage.Radio ? "the radio is not connected"
+                : !_unlocked ? "transmit is locked. Press Unlock transmit on the page"
+                : null;
+            if (why is null)
+            {
+                if (_keyed && _keyOwner is not null) return null;
+                _keyRefused = null;
+                _keyOwner = owner;
+                var end = DateTime.UtcNow.AddSeconds(2);
+                while (!_keyed && _keyRefused is null && DateTime.UtcNow < end)
+                    Monitor.Wait(_gate, 100);
+                if (_keyed && _keyOwner is not null) return null;
+                why = _keyRefused ?? "the radio did not answer";
+                _keyOwner = null;
+            }
+        }
+        Note("PTT refused: " + why);
+        return why;
+    }
+
+    /// <summary>PTT off. Waits until the loop has told the radio.</summary>
+    public void Unkey()
+    {
+        lock (_gate)
+        {
+            _keyOwner = null;
+            var end = DateTime.UtcNow.AddSeconds(1);
+            while (_keyed && DateTime.UtcNow < end) Monitor.Wait(_gate, 100);
+        }
+    }
+
+    /// <summary>A program has gone away: if it was holding PTT, let go.</summary>
+    public void UnkeyIfOwner(string owner)
+    {
+        lock (_gate) if (_keyOwner != owner) return;
+        Note("The program holding PTT disconnected; back to receive");
+        Unkey();
+    }
+
     public void Connect(string port)
     {
         Disconnect();
@@ -225,6 +349,9 @@ public sealed class PegasusRadio : IDisposable
         }
         try { loop?.Wait(3000); } catch (AggregateException) { }
     }
+
+    /// <summary>The simulated radio, when that is what is connected.</summary>
+    public SimulatedPegasusLink? Simulator => _link as SimulatedPegasusLink;
 
     /// <summary>Simulator only: pretend the radio was switched off and on.</summary>
     public bool SimulatePowerCycle()
@@ -263,11 +390,20 @@ public sealed class PegasusRadio : IDisposable
         DateTime? outstandingSince = null;
         bool silenceReported = false;
 
+        // Transmit state; only this loop changes it.
+        bool keyed = false, wasUnlocked = false;
+        DateTime keyedAt = default, releasedAt = default;
+        (string Mode, int Hz, TxSettings Tx)? prepared = null;      // what the radio's transmitter is set to
+        int maxForward = 0, maxReflected = 0;
+
         void Send(byte[] cmd)
         {
-            if (!PegasusProtocol.IsAllowed(cmd, monitorMode))
+            bool unlocked;
+            lock (_gate) unlocked = _unlocked;
+            var transmit = keyed ? TransmitState.Keyed : unlocked ? TransmitState.Unlocked : TransmitState.Locked;
+            if (!PegasusProtocol.IsAllowed(cmd, monitorMode, transmit))
             {
-                Note("Refused to send " + PegasusDecoder.Printable(cmd) + " (not a receive command)");
+                Note("Refused to send " + PegasusDecoder.Printable(cmd) + " (not allowed now)");
                 return;
             }
             _link!.Write(cmd);
@@ -292,6 +428,102 @@ public sealed class PegasusRadio : IDisposable
             Send(PegasusProtocol.AmplifierLoopOff);
             foreach (var cmd in PegasusProtocol.AllSettings(s)) Send(cmd);
             sent = s;
+        }
+
+        void SetKeyed(bool on)
+        {
+            keyed = on;
+            lock (_gate)
+            {
+                _keyed = on;
+                _keyedAt = keyedAt;
+                _forward = _reflected = 0;
+                if (on) _meter = null; else _keyOwner = null;
+                if (_stage == LinkStage.Radio) _status = on ? "Transmitting" : "Receiving" + (_version is null ? "" : $" ({_version})");
+                Monitor.PulseAll(_gate);
+            }
+        }
+
+        // Key up first, then the transmitter off. The S-meter poll that follows checks it worked.
+        void Release(string why)
+        {
+            Send(PegasusTransmit.KeyUp);
+            Send(PegasusProtocol.TransmitterOff);
+            releasedAt = DateTime.UtcNow;
+            SetKeyed(false);
+            nextPoll = releasedAt.AddMilliseconds(100);
+            outstandingSince = null;
+            Note($"Transmitted for {(releasedAt - keyedAt).TotalSeconds:0.0} s, highest {maxForward} W forward, {maxReflected} W reflected{why}");
+        }
+
+        // Keep the transmitter set for the present frequency and mode while it is unlocked, with the
+        // transmitter still off, so keying is only two commands.
+        void PrepareTransmit(RxSettings rx)
+        {
+            bool unlocked;
+            TxSettings tx;
+            int hz;
+            lock (_gate) { unlocked = _unlocked; tx = _tx; hz = _splitHz ?? rx.FrequencyHz; }
+            if (!unlocked)
+            {
+                if (wasUnlocked) { Send(PegasusTransmit.KeyUp); Send(PegasusProtocol.TransmitterOff); Send(PegasusTransmit.Power(0)); }
+                wasUnlocked = false;
+                prepared = null;
+                return;
+            }
+            wasUnlocked = true;
+            if (PegasusTransmit.WhyNot(hz, rx.FrequencyHz, rx.Mode) is not null) { prepared = null; return; }
+            if (prepared is not { } was || was.Mode != rx.Mode)
+                foreach (var cmd in PegasusTransmit.Prepare(rx, hz, tx)) Send(cmd);
+            else
+            {
+                if (was.Hz != hz) Send(PegasusTransmit.Tuning(hz, rx.Mode));
+                if (was.Tx.AudioGain != tx.AudioGain) Send(PegasusTransmit.AccessoryAudio(tx.AudioGain));
+                if (was.Tx.PowerPercent != tx.PowerPercent) Send(PegasusTransmit.Power(tx.PowerPercent));
+            }
+            prepared = (rx.Mode, hz, tx);
+        }
+
+        void KeyRadio(RxSettings rx)
+        {
+            int hz;
+            lock (_gate) hz = _splitHz ?? rx.FrequencyHz;
+            string? why = PegasusTransmit.WhyNot(hz, rx.FrequencyHz, rx.Mode);
+            if (why is null && silenceReported) why = "the radio is not answering";
+            if (why is not null)
+            {
+                lock (_gate) { _keyRefused = why; _keyOwner = null; Monitor.PulseAll(_gate); }
+                return;
+            }
+            if (prepared is not { } p || p.Hz != hz || p.Mode != rx.Mode) return;    // still changing: next time round
+            maxForward = maxReflected = 0;
+            keyed = true;
+            Send(PegasusTransmit.TransmitterOn);
+            token.WaitHandle.WaitOne(80);       // the gap Rick's bench program left on a real 550
+            bool stillWanted;
+            lock (_gate) stillWanted = _keyOwner is not null && !token.IsCancellationRequested;
+            if (!stillWanted)
+            {
+                Send(PegasusProtocol.TransmitterOff);
+                keyed = false;
+                lock (_gate) { _keyRefused = "stopped before it began"; Monitor.PulseAll(_gate); }
+                return;
+            }
+            keyedAt = DateTime.UtcNow;
+            Send(PegasusTransmit.KeyDown);
+            SetKeyed(true);
+            nextPoll = keyedAt.AddMilliseconds(100);
+            outstandingSince = null;
+        }
+
+        // The radio lost power or stopped talking: nothing more can be sent safely.
+        void TransmitLost(string why)
+        {
+            prepared = null;
+            wasUnlocked = false;
+            Lock(why);
+            if (keyed) SetKeyed(false);
+            lock (_gate) { if (_keyOwner is not null) _keyRefused = why; _keyOwner = null; Monitor.PulseAll(_gate); }
         }
 
         // Radio program is running: switch the transmitter off, read the version, send all settings.
@@ -335,21 +567,43 @@ public sealed class PegasusRadio : IDisposable
 
                 if (!monitorMode)
                 {
-                    var want = Settings;
-                    if (sent is not null && want != sent)
+                    // Read together: PTT asked for after a frequency change must never see the old frequency.
+                    RxSettings want;
+                    string? owner;
+                    lock (_gate) { want = _settings; owner = _keyOwner; }
+                    if (keyed && owner is null) Release("");
+                    else if (keyed && now - keyedAt > TransmitLimitInUse) Release($". Stopped by the {TransmitLimitInUse.TotalSeconds:0} second time limit");
+
+                    // Tuning and other changes made while transmitting wait until it ends; power and audio level don't.
+                    if (!keyed && sent is not null && want != sent)
                     {
                         foreach (var cmd in PegasusProtocol.Changes(sent, want)) Send(cmd);
                         sent = want;
                     }
+                    if (!keyed) PrepareTransmit(want);
+                    else if (prepared is { } p)
+                    {
+                        var tx = Transmit;
+                        if (p.Tx.AudioGain != tx.AudioGain) Send(PegasusTransmit.AccessoryAudio(tx.AudioGain));
+                        if (p.Tx.PowerPercent != tx.PowerPercent) Send(PegasusTransmit.Power(tx.PowerPercent));
+                        prepared = p with { Tx = tx };
+                    }
+                    if (!keyed && owner is not null) KeyRadio(want);
+
                     // Poll the S-meter twice a second. This also resets the radio's 2 s keep-alive timer.
                     if (outstandingSince is null && now >= nextPoll)
                     {
                         Send(PegasusProtocol.QuerySignal);
                         outstandingSince = now;
-                        nextPoll = now.AddMilliseconds(500);
+                        nextPoll = now.AddMilliseconds(keyed ? 250 : 500);
                     }
-                    if (outstandingSince is DateTime t && now - t > TimeSpan.FromSeconds(2))
+                    if (outstandingSince is DateTime t && now - t > TimeSpan.FromSeconds(keyed ? 1 : 2))
                     {
+                        if (keyed)
+                        {
+                            Release(". The radio stopped answering");
+                            Lock("the radio stopped answering while transmitting. Check the radio");
+                        }
                         if (!silenceReported) Note("The radio has stopped answering");
                         silenceReported = true;
                         lock (_gate) { _meter = null; _status = "No reply from the radio"; }
@@ -364,12 +618,23 @@ public sealed class PegasusRadio : IDisposable
                         case PegasusEventKind.Meter:
                             outstandingSince = null;
                             if (silenceReported) { Note("The radio is answering again"); silenceReported = false; }
+                            if (keyed)
+                            {
+                                // An S-meter reading means it is receiving. The first ones may have been on their way already.
+                                if (DateTime.UtcNow - keyedAt > TimeSpan.FromSeconds(1.5))
+                                {
+                                    Release(". The radio went back to receive by itself");
+                                    Lock("the radio is not transmitting when told to. Check the radio");
+                                }
+                                break;
+                            }
                             lock (_gate) { _meter = e.Value; if (_stage == LinkStage.Radio) _status = "Receiving" + (_version is null ? "" : $" ({_version})"); }
                             break;
                         case PegasusEventKind.DspStart:
                             // Power was cycled: the radio is back in SYSTEM/MONITOR mode with nothing set.
                             monitorMode = true;
                             outstandingSince = null;
+                            TransmitLost("the radio restarted");
                             lock (_gate) _meter = null;
                             SetStage(LinkStage.Monitor, "The radio restarted; starting its radio program");
                             Note("The radio restarted (DSP START)");
@@ -377,6 +642,7 @@ public sealed class PegasusRadio : IDisposable
                             break;
                         case PegasusEventKind.RadioStart:
                             outstandingSince = null;
+                            TransmitLost("the radio restarted");
                             RadioStarted(restart: true);
                             break;
                         case PegasusEventKind.Encoder:
@@ -386,7 +652,18 @@ public sealed class PegasusRadio : IDisposable
                             Keypad(e.Value);
                             break;
                         case PegasusEventKind.TransmitReport:
-                            Note("WARNING: the radio says it is transmitting. Sending transmitter off. Check the radio.");
+                            outstandingSince = null;
+                            if (keyed)
+                            {
+                                maxForward = Math.Max(maxForward, e.Value);
+                                maxReflected = Math.Max(maxReflected, e.Extra);
+                                lock (_gate) { _forward = e.Value; _reflected = e.Extra; }
+                                break;
+                            }
+                            // One report may still be on its way after PTT is let go.
+                            if (DateTime.UtcNow - releasedAt > TimeSpan.FromSeconds(0.5))
+                                Note("WARNING: the radio says it is transmitting. Sending transmitter off. Check the radio.");
+                            Send(PegasusTransmit.KeyUp);
                             Send(PegasusProtocol.TransmitterOff);
                             break;
                         case PegasusEventKind.Rejected:
@@ -412,13 +689,22 @@ public sealed class PegasusRadio : IDisposable
             {
                 if (!monitorMode && sent is not null)
                 {
-                    // Leave the radio quiet and the transmitter off.
-                    try { Send(PegasusProtocol.Volume(0)); Send(PegasusProtocol.TransmitterOff); } catch (Exception) { }
+                    // Leave the transmitter off and the radio quiet. If even this can't be sent, the radio's
+                    // own keep-alive timer ends a transmission about 2.5 seconds after the last command.
+                    try
+                    {
+                        Send(PegasusTransmit.KeyUp);
+                        Send(PegasusProtocol.TransmitterOff);
+                        if (wasUnlocked) Send(PegasusTransmit.Power(0));
+                        Send(PegasusProtocol.Volume(0));
+                    }
+                    catch (Exception) { }
                 }
                 _link.Dispose();
                 _link = null;
                 Note("Closed " + port);
             }
+            TransmitLost("disconnected");
             lock (_gate)
             {
                 _meter = null;
@@ -480,6 +766,7 @@ public sealed record AppSettings
     public List<Memory>? Memories { get; init; }
     public string Vfo { get; init; } = "A";
     public Spot? OtherVfo { get; init; }
+    public TxSettings? Tx { get; init; }
 }
 
 /// <summary>Settings file in the user's local app data folder. Writes are delayed a second so a spinning knob doesn't hammer the disk.</summary>

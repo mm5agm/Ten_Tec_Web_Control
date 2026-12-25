@@ -14,9 +14,9 @@ The keypad on the Front panel view works the same way.
 
 The radio's settings are fixed and TTWC uses them: 57600 baud, 8 data bits, no parity, 1 stop bit, RTS/CTS hardware flow control.
 
-## Receive only
+## Transmit
 
-At stage 1 TTWC never sends a command that could make the radio transmit, and when it connects it tells the radio its transmitter is off.
+When TTWC connects it tells the radio its transmitter is off, and it refuses to send any transmit command until you press **Unlock transmit**. After that, a program on the CAT port can key the radio in USB or LSB, with audio from the ACCESSORY socket and a 2400 Hz transmit filter centred on 1500 Hz, which passes about 300 to 2700 Hz. The speech processor is off. See [Use WSJT-X](../how-to/wsjt-x.md).
 
 ## Not yet tried on a real radio
 

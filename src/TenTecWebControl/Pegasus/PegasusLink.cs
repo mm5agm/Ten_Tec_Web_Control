@@ -51,6 +51,8 @@ public sealed class SerialPegasusLink : IPegasusLink
 /// A pretend Pegasus for testing without the radio (port name "SIM").
 /// It starts in SYSTEM/MONITOR mode, like a radio just switched on, and answers
 /// XX, P1, ?V and ?S. Everything else it accepts silently, as the real radio does.
+/// It "transmits" after #1 and Q1, and like the real one stops by itself when nothing
+/// has been sent to it for 2.5 seconds.
 /// </summary>
 public sealed class SimulatedPegasusLink : IPegasusLink
 {
@@ -58,7 +60,26 @@ public sealed class SimulatedPegasusLink : IPegasusLink
     readonly Queue<byte> _out = new();
     readonly List<byte[]> _received = [];
     bool _radioMode;
+    bool _enabled, _keyed;
+    int _power;
+    DateTime _lastCommand;
     readonly Random _rng = new();
+
+    /// <summary>For tests: a radio that has gone silent, or that ignores the key.</summary>
+    public bool Silent { get; set; }
+    public bool RefusesToTransmit { get; set; }
+
+    public bool Transmitting
+    {
+        get
+        {
+            lock (_gate)
+            {
+                if (DateTime.UtcNow - _lastCommand > TimeSpan.FromSeconds(2.5)) _keyed = false;
+                return _radioMode && _enabled && _keyed && !RefusesToTransmit;
+            }
+        }
+    }
 
     public IReadOnlyList<byte[]> Received { get { lock (_gate) return _received.ToList(); } }
 
@@ -67,10 +88,18 @@ public sealed class SimulatedPegasusLink : IPegasusLink
         lock (_gate)
         {
             _received.Add(data);
+            bool transmitting = Transmitting;       // before this command resets the keep-alive timer
+            _lastCommand = DateTime.UtcNow;
+            if (Silent) return;
             string s = Encoding.ASCII.GetString(data);
             if (s == "XX\r") Reply(_radioMode ? " RADIO START\r" : " DSP START\r");
             else if (!_radioMode && s == "P1\r") { _radioMode = true; Reply(" RADIO START\r"); }
             else if (_radioMode && s == "?V\r") Reply("VER 1201\r");
+            else if (_radioMode && s is "#0\r" or "#1\r") _enabled = s[1] == '1';
+            else if (_radioMode && s is "Q0\r" or "Q1\r") _keyed = s[1] == '1';
+            else if (_radioMode && data.Length == 3 && data[0] == 'P') _power = data[1];
+            else if (_radioMode && s == "?S\r" && transmitting)
+                foreach (byte b in new byte[] { (byte)'T', (byte)(5 + _power * 95 / 255), (byte)(_power / 100), 0x0D }) _out.Enqueue(b);
             else if (_radioMode && s == "?S\r") Reply($"S{0x0300 + _rng.Next(0, 0x0400):X4}\r");
         }
     }
@@ -78,7 +107,7 @@ public sealed class SimulatedPegasusLink : IPegasusLink
     /// <summary>Act as if the radio's power had been switched off and on.</summary>
     public void PowerCycle()
     {
-        lock (_gate) { _radioMode = false; Reply(" DSP START\r"); }
+        lock (_gate) { _radioMode = _enabled = _keyed = false; Reply(" DSP START\r"); }
     }
 
     /// <summary>Act as if the 302 knob had been turned.</summary>

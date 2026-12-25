@@ -1,5 +1,5 @@
-// Ten-Tec Web Control page. Polls the app for the radio's state and sends only
-// receive settings. Nothing here can make the radio transmit.
+// Ten-Tec Web Control page. Polls the app for the radio's state and sends settings.
+// Nothing here keys the radio. The page can only unlock transmit, so that WSJT-X can.
 // The layouts are in views.js; this file drives whichever one is showing.
 'use strict';
 
@@ -319,6 +319,54 @@ function drawKnob() {
   if (t) t.style.transform = `rotate(${knobTurns * DEGREES_PER_STEP}deg)`;
 }
 
+// ---- Transmit strip: the same in every view ----
+
+const UNLOCK_WARNING = `Unlock transmit?
+
+After this, WSJT-X or any other program connected to the CAT port can make the radio transmit.
+
+This has only been tested with a simulated radio, never a real Pegasus. Use a dummy load and low power, watch the radio, and be ready to switch it off.`;
+
+let txQuick = {}, txTimer = null;
+function setTransmit(patch) {
+  for (const k in patch) { state.transmit.settings[k] = patch[k]; touch('tx.' + k); }
+  Object.assign(txQuick, patch);
+  renderTransmit();
+  txTimer ??= setTimeout(() => { const p = txQuick; txQuick = {}; txTimer = null; post('/api/transmit/settings', p); }, 80);
+}
+
+function buildTransmit() {
+  $('txUnlock').onclick = () => {
+    if (state?.transmit.unlocked) post('/api/transmit/stop');
+    else if (confirm(UNLOCK_WARNING)) post('/api/transmit/unlock', { confirm: true });
+  };
+  $('txStop').onclick = () => post('/api/transmit/stop');
+  $('txPower').oninput = e => setTransmit({ powerPercent: +e.target.value });
+  $('txAudio').oninput = e => setTransmit({ audioGain: +e.target.value });
+  $('catNetwork').onchange = e => {
+    if (e.target.checked && !confirm('Allow any device on your network to use the CAT port? While transmit is unlocked it could key the radio.')) e.target.checked = false;
+    else setTransmit({ allowNetwork: e.target.checked });
+  };
+}
+
+function renderTransmit() {
+  const t = state.transmit, c = state.cat, tx = t.settings;
+  $('txStrip').className = 'tx' + (t.keyed ? ' keyed' : t.unlocked ? ' unlocked' : '');
+  $('txUnlock').textContent = t.unlocked ? 'Lock transmit' : 'Unlock transmit';
+  $('txUnlock').disabled = !t.unlocked && state.stage !== 'Radio';
+  $('txState').textContent = t.keyed ? `TRANSMITTING ${t.seconds} s, ${t.forward} W forward, ${t.reflected} W reflected`
+    : !t.unlocked ? 'Transmit locked'
+    : t.blocked ? 'Can’t transmit here: ' + t.blocked
+    : `Ready to transmit on ${formatMHz(t.frequencyHz)}${t.split ? ' (split)' : ''}`;
+  $('txPower').value = tx.powerPercent;
+  $('txPowerText').textContent = tx.powerPercent + '%';
+  $('txAudio').value = tx.audioGain;
+  $('txAudioText').textContent = tx.audioGain;
+  $('catNetwork').checked = tx.allowNetwork;
+  $('catState').textContent = !c ? '' : !c.listening ? 'WSJT-X port: ' + (c.problem || 'starting')
+    : `WSJT-X port ${c.port}: ${c.clients === 0 ? 'nothing' : c.clients === 1 ? '1 program' : c.clients + ' programs'} connected`;
+}
+
 // ---- Choosing a view and a display colour; kept in this browser ----
 
 function showView(name) {
@@ -454,6 +502,7 @@ function render() {
     if (el.dataset.last !== html) { el.innerHTML = html; el.dataset.last = html; }
   });
 
+  renderTransmit();
   $('keypad302').textContent = state.keypadEntry ? '302 keypad: ' + state.keypadEntry : '';
   $('messages').innerHTML = state.messages.map(m => `<li>${esc(m)}</li>`).join('');
 }
@@ -466,7 +515,11 @@ async function poll() {
       // Keep values the user has just changed until the app has caught up.
       const was = state;
       state = now;
-      if (was) { const s = state.settings; state.settings = was.settings; adopt(s); }
+      if (was) {
+        const s = state.settings; state.settings = was.settings; adopt(s);
+        const tx = state.transmit.settings;
+        for (const k in tx) if (busy('tx.' + k)) tx[k] = was.transmit.settings[k];
+      }
       render();
     }
   } catch {
@@ -479,6 +532,7 @@ async function poll() {
 // A view can also be chosen in the address: /?view=standard, panel, modern or mixed.
 // The choice is kept as "layout"; up to v0.1.0-pre5 it was "view", so everyone sees Standard once.
 buildHeader();
+buildTransmit();
 showColour(store.get('colour', 'Amber'));
 fetch('/api/bands').then(r => r.json()).catch(() => []).then(bands => {
   BANDS = bands.map(b => [b.name, b.startHz, b.mode, b.lowHz, b.highHz]);

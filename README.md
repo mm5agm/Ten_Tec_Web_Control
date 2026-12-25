@@ -4,11 +4,12 @@ Browser control for Ten-Tec radios, a sister project to
 [Yaesu Web Control](https://github.com/mm5agm/Yaesu_Web_Control) and
 [Icom Web Control](https://github.com/mm5agm/Icom_Web_Control).
 
-**Status:** stage 1, receive only on the Pegasus 550. Not yet tried on a real radio.
-The app will not send any transmit command (see `IsAllowed` in
-[PegasusProtocol.cs](src/TenTecWebControl/Pegasus/PegasusProtocol.cs)).
+**Status:** Pegasus 550, receive, plus transmit from WSJT-X in USB and LSB. Tested with the
+simulated radio only, not yet on a real one. Transmit is locked until you unlock it on the
+page (see `IsAllowed` in [PegasusTransmit.cs](src/TenTecWebControl/Pegasus/PegasusTransmit.cs)).
+Setting up WSJT-X: [manual/how-to/wsjt-x.md](manual/how-to/wsjt-x.md).
 
-## Running it (stage 1 test)
+## Running it
 
 Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 

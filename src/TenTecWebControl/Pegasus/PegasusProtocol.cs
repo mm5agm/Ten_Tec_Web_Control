@@ -7,9 +7,9 @@ namespace TenTecWebControl.Pegasus;
 /// Reference Guide rev 2 (docs/manuals/550PRG2.pdf), checked against Rick
 /// W2JAZ's v0.5S program, which has run on a real 550 (firmware VER 1201).
 ///
-/// Stage 1 is receive only. Nothing in this file builds a transmit command,
-/// and <see cref="IsAllowed"/> refuses every command that could key the radio
-/// or change a transmit setting.
+/// Nothing in this file builds a transmit command; those are in PegasusTransmit.cs.
+/// <see cref="IsAllowed"/> refuses every command that could key the radio or change
+/// a transmit setting, unless the operator has unlocked transmit.
 /// </summary>
 public static class PegasusProtocol
 {
@@ -145,11 +145,12 @@ public static class PegasusProtocol
     }
 
     /// <summary>
-    /// The stage 1 safety guard. In radio mode only these receive commands may be sent.
-    /// Refused, among others: #1 (transmitter on), Q (key), T (transmit tuning),
-    /// P (in radio mode this is output power), C (transmit filter), U (VOX), O, E, H, J, Y, F, #8/#9 (keep-alive).
+    /// The safety guard. In radio mode only these receive commands may be sent, plus the few in
+    /// <see cref="PegasusTransmit.IsAllowed"/> once transmit is unlocked. Refused while locked, among others:
+    /// #1 (transmitter on), Q1 (key), T (transmit tuning), P (in radio mode this is output power),
+    /// C (transmit filter), O and Y. Always refused: U (VOX), E, H, J, F, #3, #6 and #8/#9 (keep-alive).
     /// </summary>
-    public static bool IsAllowed(ReadOnlySpan<byte> cmd, bool monitorMode)
+    public static bool IsAllowed(ReadOnlySpan<byte> cmd, bool monitorMode, TransmitState transmit = TransmitState.Locked)
     {
         if (cmd.Length < 2 || cmd[^1] != 0x0D) return false;
         if (cmd.SequenceEqual(Restart)) return true;
@@ -159,7 +160,7 @@ public static class PegasusProtocol
         int len = cmd.Length;
         return c switch
         {
-            (byte)'#' => cmd.SequenceEqual(TransmitterOff) || cmd.SequenceEqual(AmplifierLoopOff),
+            (byte)'#' => cmd.SequenceEqual(TransmitterOff) || cmd.SequenceEqual(AmplifierLoopOff) || PegasusTransmit.IsAllowed(cmd, transmit),
             (byte)'?' => cmd.SequenceEqual(QueryVersion) || cmd.SequenceEqual(QuerySignal),
             (byte)'N' => len == 8,
             (byte)'M' => len == 4 && cmd[1] is >= (byte)'0' and <= (byte)'4' && cmd[2] is >= (byte)'0' and <= (byte)'4',
@@ -171,7 +172,7 @@ public static class PegasusProtocol
             (byte)'G' => len == 3 && cmd[1] is >= (byte)'1' and <= (byte)'3',
             (byte)'B' => len == 3 && cmd[1] is (byte)'0' or (byte)'1',
             (byte)'K' => len == 4 && cmd[1] is (byte)'0' or (byte)'1' && cmd[2] is (byte)'0' or (byte)'1',
-            _ => false,
+            _ => PegasusTransmit.IsAllowed(cmd, transmit),
         };
     }
 

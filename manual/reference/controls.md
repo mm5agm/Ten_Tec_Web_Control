@@ -13,6 +13,20 @@ These work the same in every view. Where a view shows a control differently, [Th
 | **Connect** / **Disconnect** | Start or stop talking to the radio. TTWC remembers the port |
 | Status | What the connection is doing; see [Quick start](../getting-started/quick-start.md) |
 
+## Transmit strip
+
+Under the top of the page, in every view. How to use it: [Use WSJT-X](../how-to/wsjt-x.md).
+
+| Control | What it does |
+|---------|--------------|
+| **Unlock transmit** / **Lock transmit** | Lets a program on the CAT port key the radio, or stops it. Always locked when TTWC starts |
+| **STOP** | Stops transmitting now, and locks transmit |
+| State | Locked, ready and on which frequency, why it can't transmit here, or transmitting with the time and power |
+| **Power** | The radio's own power setting in per cent, not watts |
+| **Audio in** | Level of the audio from the ACCESSORY socket, 0 to 15 |
+| WSJT-X port | The port number and how many programs are connected |
+| **Allow programs on other PCs** | Off: only programs on the PC running TTWC can use the port |
+
 ## Frequency
 
 - **Type it.** Click the frequency, type, press **Enter** (**Esc** cancels). `14.074`, `14.074.000` and `14,074` are read as MHz; `14074` as kHz; `14074000` as Hz.
@@ -90,4 +104,4 @@ Memories are kept on the PC running TTWC, so every browser and tablet sees the s
 ## Bottom of the page
 
 - **302 keypad:** if you have a Model 302 keypad and knob on the radio, what you type on it shows here.
-- **Messages:** what TTWC has done, newest last.
+- **Messages:** what TTWC has done, newest first.

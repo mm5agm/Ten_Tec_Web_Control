@@ -1,12 +1,14 @@
 using System.IO.Ports;
 using TenTecWebControl.Pegasus;
+using TenTecWebControl.Rigctld;
 
-// Ten-Tec Web Control, stage 1: receive only, Pegasus (Model 550).
+// Ten-Tec Web Control: Pegasus (Model 550).
 // Content root is the app's own folder, so the page is found however the app is started.
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
 builder.WebHost.UseUrls(Environment.GetEnvironmentVariable("TTWC_URLS") ?? "http://0.0.0.0:5080");
 builder.Services.AddSingleton<SettingsStore>(_ => new SettingsStore(Environment.GetEnvironmentVariable("TTWC_SETTINGS_DIR")));
 builder.Services.AddSingleton<PegasusRadio>();
+builder.Services.AddHostedService<RigctldServer>();
 
 var app = builder.Build();
 app.UseDefaultFiles();
@@ -71,6 +73,16 @@ api.MapDelete("/memories/{id:int}", (PegasusRadio radio, int id) =>
     radio.DeleteMemory(id) ? Results.Ok() : Results.NotFound("No such memory"));
 api.MapPost("/tune", (PegasusRadio radio, TuneRequest req) => { radio.Tune(Math.Clamp(req.Steps, -1000, 1000)); return radio.Settings; });
 
+// Transmit. Nothing here keys the radio: only a program on the CAT port can (RigctldServer), and only while unlocked.
+api.MapPost("/transmit/unlock", (PegasusRadio radio, UnlockRequest r) => !r.Confirm ? Results.BadRequest("Not confirmed") : radio.Unlock() is string why ? Results.BadRequest(why) : Results.Ok());
+api.MapPost("/transmit/stop", (PegasusRadio radio) => { radio.Lock("stopped from the page"); return Results.Ok(); });
+api.MapPost("/transmit/settings", (PegasusRadio radio, TransmitPatch p) => radio.UpdateTransmit(t => t with
+{
+    PowerPercent = p.PowerPercent ?? t.PowerPercent,
+    AudioGain = p.AudioGain ?? t.AudioGain,
+    AllowNetwork = p.AllowNetwork ?? t.AllowNetwork,
+}));
+
 // Simulator only, for testing without a radio.
 api.MapPost("/sim/powercycle", (PegasusRadio radio) => radio.SimulatePowerCycle() ? Results.Ok() : Results.BadRequest("Not using the simulator"));
 api.MapPost("/sim/knob", (PegasusRadio radio, TuneRequest req) => radio.SimulateKnob((short)Math.Clamp(req.Steps, -100, 100)) ? Results.Ok() : Results.BadRequest("Not using the simulator"));
@@ -100,3 +112,6 @@ record MemoryRequest(string? Name);
 record SettingsPatch(int? FrequencyHz, string? Mode, int? FilterHz, int? Volume, int? RfGain, int? Agc,
     bool? NoiseReduction, bool? AutoNotch, int? NoiseBlanker, bool? Attenuator, int? Squelch, int? StepHz,
     bool? Rit, int? RitHz);
+// A JSON body, so that another web site can't unlock transmit through the operator's browser.
+record UnlockRequest(bool Confirm);
+record TransmitPatch(int? PowerPercent, int? AudioGain, bool? AllowNetwork);
