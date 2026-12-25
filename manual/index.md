@@ -4,7 +4,7 @@ Ten-Tec Web Control (**TTWC**) puts a Ten-Tec Pegasus (Model 550) in a web brows
 
 !!! warning "Early test version"
 
-    TTWC has been tested with its built-in simulated radio only. It has **not yet been tried on a real Pegasus**.
+    A Pegasus owner has tried **receive** on a real radio, with an earlier version, and most of it worked. The newest parts (the Standard view, VFO A and B, the latest RIT fixes and WSJT-X) have been tested with the built-in simulated radio only. **Transmitting through TTWC has never been tried on a real Pegasus.**
 
     It receives, and WSJT-X can transmit through it once you press **Unlock transmit**. Transmit is locked every time TTWC starts. Use a dummy load for your first transmissions: see [Use WSJT-X](how-to/wsjt-x.md).
 

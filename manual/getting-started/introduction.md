@@ -6,7 +6,7 @@ Ten-Tec Web Control (**TTWC**) is a web-based control panel for Ten-Tec radios. 
 
 | Model | Status |
 |-------|--------|
-| Pegasus (Model 550) | Receive, and transmit from WSJT-X. Tested with the simulated radio; not yet tried on a real radio |
+| Pegasus (Model 550) | Receive, and transmit from WSJT-X. Receive has been tried on a real radio, with an earlier version; WSJT-X and transmit with the simulated radio only |
 | Jupiter (Model 538) | Planned, later |
 
 The Pegasus is a "black box" receiver and transmitter with no knobs or display. Everything about it is set by the computer, and it forgets all of it when it restarts. TTWC keeps every setting and sends them all again whenever the radio starts up. See [How TTWC works](../explanation/how-ttwc-works.md).
