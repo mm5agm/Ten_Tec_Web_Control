@@ -4,8 +4,9 @@ Browser control for Ten-Tec radios, a sister project to
 [Yaesu Web Control](https://github.com/mm5agm/Yaesu_Web_Control) and
 [Icom Web Control](https://github.com/mm5agm/Icom_Web_Control).
 
-**Status:** Pegasus 550, receive, plus transmit from WSJT-X in USB and LSB. Tested with the
-simulated radio only, not yet on a real one. Transmit is locked until you unlock it on the
+**Status:** Pegasus 550, receive, plus transmit from WSJT-X in USB and LSB. An owner has
+tried receive on a real Pegasus with an earlier version; WSJT-X and transmit have been tested
+with the simulated radio only. Transmit is locked until you unlock it on the
 page (see `IsAllowed` in [PegasusTransmit.cs](src/TenTecWebControl/Pegasus/PegasusTransmit.cs)).
 Setting up WSJT-X: [manual/how-to/wsjt-x.md](manual/how-to/wsjt-x.md).
 
