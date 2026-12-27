@@ -99,8 +99,13 @@ public static class PegasusProtocol
     /// <summary>RF gain 0-100 %. The radio's A command is attenuation: 0 is full gain, 255 minimum.</summary>
     public static byte[] RfGain(int percent) => Binary('A', 255 - (int)Math.Round(Math.Clamp(percent, 0, 100) * 2.55, MidpointRounding.ToEven));
 
-    /// <summary>Speaker volume 0-100 %.</summary>
-    public static byte[] Volume(int percent) => Binary('V', (int)Math.Round(Math.Clamp(percent, 0, 100) * 2.55, MidpointRounding.ToEven));
+    /// <summary>
+    /// Speaker volume 0-100 %. The radio's V command takes 0-255, but on a real Pegasus
+    /// nothing was heard until nearly 30 % of that (about 76). So 0 is silent and the rest
+    /// of the slider covers 64-255: the sound comes in at around 6 %, and 100 % is still full.
+    /// </summary>
+    public static byte[] Volume(int percent) => Binary('V', percent <= 0 ? 0
+        : (int)Math.Round(64 + Math.Min(percent, 100) * 1.91, MidpointRounding.ToEven));
 
     public static byte[] Agc(int agc) => Ascii($"G{Math.Clamp(agc, 1, 3)}"); // 1 slow, 2 medium, 3 fast
     public static byte[] NoiseReductionAndNotch(bool nr, bool an) => Ascii($"K{(nr ? 1 : 0)}{(an ? 1 : 0)}");

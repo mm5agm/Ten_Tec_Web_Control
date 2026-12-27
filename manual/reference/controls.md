@@ -87,7 +87,7 @@ Memories are kept on the PC running TTWC, so every browser and tablet sees the s
 
 | Control | Range | Notes |
 |---------|-------|-------|
-| Volume (AF gain) | 0 to 100% | |
+| Volume (AF gain) | 0 to 100% | 0 is silent. *From the next version the sound comes in near the bottom of the slider; before, nothing was heard until nearly 30%. The same setting is louder than it was, so start low* |
 | RF gain | 0 to 100% | |
 | Squelch | off, S1 to S19 | Mutes the audio below this signal level |
 | Noise blanker | off, 1 to 7 | |

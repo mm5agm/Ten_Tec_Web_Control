@@ -37,9 +37,27 @@ public class PegasusProtocolTests
         Assert.Contains(cmds, c => c.SequenceEqual("M11\r"u8.ToArray()));
         Assert.Contains(cmds, c => c.SequenceEqual(new byte[] { (byte)'W', 14, 13 }));
         Assert.Contains(cmds, c => c.SequenceEqual(new byte[] { (byte)'A', 0, 13 }));   // 100 % RF gain = no attenuation
-        Assert.Contains(cmds, c => c.SequenceEqual(new byte[] { (byte)'V', 76, 13 }));  // round(30*2.55) as in Python
+        Assert.Contains(cmds, c => c.SequenceEqual(new byte[] { (byte)'V', 121, 13 }));
         Assert.Equal((byte)'V', cmds[^1][0]);  // volume last (guide p9)
         Assert.All(cmds, c => Assert.True(PegasusProtocol.IsAllowed(c, monitorMode: false)));
+    }
+
+    [Theory]
+    [InlineData(-5, 0)]
+    [InlineData(0, 0)]       // silent
+    [InlineData(1, 66)]
+    [InlineData(7, 77)]      // what used to need 30 %, where it was first heard
+    [InlineData(50, 160)]
+    [InlineData(100, 255)]   // full
+    [InlineData(200, 255)]
+    public void Volume_comes_in_near_the_bottom_of_the_slider(int percent, int sent) =>
+        Assert.Equal(new byte[] { (byte)'V', (byte)sent, 13 }, PegasusProtocol.Volume(percent));
+
+    [Fact]
+    public void Volume_never_goes_down_as_the_slider_goes_up()
+    {
+        for (int p = 1; p <= 100; p++)
+            Assert.True(PegasusProtocol.Volume(p)[1] > PegasusProtocol.Volume(p - 1)[1], $"{p} %");
     }
 
     [Fact]
